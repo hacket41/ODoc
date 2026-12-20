@@ -1,24 +1,34 @@
-mod config;
-mod orchestrator;
-
 use agent_core::agent::Agent;
-use llm_ollama::client::OllamaClient;
+use llm_ollama::client::{OllamaClient, DEFAULT_URL};
 use obsidian_store::vault::VaultStore;
+use std::io::Read;
 use std::sync::Arc;
+
+const USAGE: &str = "Documents a coding session read from standard input.
+
+Usage: app <vault-folder> <model> < session.txt
+
+OLLAMA_URL sets the Ollama address (default http://localhost:11434).";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let topic = std::env::args().nth(1).unwrap_or_else(|| "Rust ownership model".to_string());
-    let model = std::env::args().nth(2).unwrap_or_else(|| "llama3.1".to_string());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [vault, model] = args.as_slice() else {
+        eprintln!("{USAGE}");
+        std::process::exit(2);
+    };
 
-    let llm = Arc::new(OllamaClient::new("http://localhost:11434"));
-    let store = Arc::new(VaultStore::new("./vault"));
+    let mut source = String::new();
+    std::io::stdin().read_to_string(&mut source)?;
 
-    let agent = Agent::new(llm, store, model);
+    let store = Arc::new(VaultStore::new(std::path::absolute(vault)?));
+    store.init().await?;
+    let url = std::env::var("OLLAMA_URL").unwrap_or_else(|_| DEFAULT_URL.into());
+    let agent = Agent::new(Arc::new(OllamaClient::new(url)), store, model);
 
-    println!("Generating note for topic: \"{topic}\" using model \"{}\"", agent.model);
-    let note = agent.process_topic(&topic).await?;
-    println!("Note Documented: {}", note.title);
-
+    for entry in agent.document(&source).await? {
+        let verb = if entry.repeated { "updated" } else { "created" };
+        println!("{verb}  {}/{}", entry.note.kind.folder(), entry.note.title);
+    }
     Ok(())
 }

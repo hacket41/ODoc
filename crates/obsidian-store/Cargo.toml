@@ -7,5 +7,8 @@ edition = "2021"
 agent_core = { path = "../agent_core" }
 async-trait = "0.1"
 anyhow = "1"
+serde_json = "1"
 tokio = { version = "1", features = ["full"] }
-walkdir = "2"
+
+[dev-dependencies]
+tempfile = "3"
