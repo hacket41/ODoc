@@ -1,4 +1,4 @@
-use crate::{index, writer};
+use crate::{canvas, index, writer};
 use agent_core::note::{Note, NoteKind};
 use agent_core::ports::NoteStore;
 use agent_core::training;
@@ -88,7 +88,9 @@ impl NoteStore for VaultStore {
     }
 
     async fn refresh_index(&self) -> anyhow::Result<()> {
-        index::write(&self.dir, &self.load_notes().await?).await
+        let notes = self.load_notes().await?;
+        index::write(&self.dir, &notes).await?;
+        canvas::write(&self.dir, &notes).await
     }
 }
 
