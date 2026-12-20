@@ -260,10 +260,13 @@ fn assemble(draft: SessionDraft, vault: &[Note]) -> Vec<Documented> {
         result.push(match old {
             Some(old) => {
                 let mut merged = old.clone();
-                merged.occurrences += 1;
                 merged.add_tags(&note.tags);
-                merged.content =
-                    format!("{}\n\n## Seen again on {}\n{}", old.content, today(), note.content.replace("## ", "### "));
+                // Documenting the same work twice in a day is not a new mistake.
+                let heading = format!("## Seen again on {}", today());
+                if old.created != today() && !old.content.contains(&heading) {
+                    merged.occurrences += 1;
+                    merged.content = format!("{}\n\n{heading}\n{}", old.content, note.content.replace("## ", "### "));
+                }
                 Documented { note: merged, repeated: true }
             }
             None => Documented { note: note.clone(), repeated: false },
@@ -330,6 +333,7 @@ mod tests {
     fn repeats_are_merged_and_links_resolve() {
         let mut old = Note::new(NoteKind::Error, "Mutex held across await", "## Fix\nmy own edit");
         old.add_tags(&["rust".to_string()]);
+        old.created = "2020-01-01".into();
         let out = assemble(parse_draft(REPLY).unwrap(), &[old]);
         assert_eq!(out.len(), 3);
 
@@ -344,6 +348,9 @@ mod tests {
         assert_eq!(error.note.section("Fix").as_deref(), Some("my own edit"));
         assert!(error.note.links.contains(&"Guard scoping".to_string()));
 
+        let again = assemble(parse_draft(REPLY).unwrap(), std::slice::from_ref(&error.note));
+        assert_eq!(again[1].note.occurrences, 2, "counted once per day");
+
         let summary = &out[2].note;
         assert_eq!(summary.links, ["Guard scoping", "Mutex held across await"]);
     }
@@ -351,7 +358,7 @@ mod tests {
     #[test]
     fn same_day_summaries_do_not_overwrite_each_other() {
         let first = assemble(parse_draft(REPLY).unwrap(), &[]).pop().unwrap().note;
-        let second = assemble(parse_draft(REPLY).unwrap(), &[first.clone()]).pop().unwrap();
+        let second = assemble(parse_draft(REPLY).unwrap(), std::slice::from_ref(&first)).pop().unwrap();
         assert!(!second.repeated);
         assert_ne!(second.note.title, first.title);
     }

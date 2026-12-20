@@ -1,121 +1,128 @@
-/* --- Base --- */
+/* Palette (@bg, @text, ...) comes from theme.rs, one set per mode. */
+
 window {
-  background-color: #1e1e2e;
+  background-color: @bg;
+  color: @text;
+  font-family: "Adwaita Sans", "Inter", "Cantarell", sans-serif;
+  font-size: 14px;
 }
 
-label {
-  color: #cdd6f4;
+.shell {
+  margin: 18px;
+  border-radius: 22px;
+  border: 1px solid alpha(@line, 0.8);
+  background-color: @shell;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
 }
 
-/* --- Sidebar --- */
+/* Type */
+.brand, .display, .title, .h2 {
+  font-family: "P052", "Palatino Linotype", "Palatino", "Georgia", serif;
+}
+.brand { font-size: 25px; font-weight: 700; color: @accent; padding: 4px 12px 22px 12px; }
+.display { font-size: 42px; font-weight: 700; }
+.title { font-size: 29px; font-weight: 700; }
+.h2 { font-size: 19px; font-weight: 700; margin-top: 6px; }
+.h3 { font-size: 15px; font-weight: 700; }
+.lead { font-size: 16px; color: @muted; }
+.muted { color: @muted; font-size: 13px; }
+.error { color: mix(#e0654a, @text, 0.25); }
+.item-title { font-weight: 600; }
+label link, link { color: @accent; }
+label selection, text selection, entry selection { background-color: alpha(@accent, 0.4); color: @text; }
+
+/* Navigation */
 .sidebar {
-  background-color: #181825;
-  padding: 12px 8px;
-  border-right: 1px solid #313244;
+  min-width: 190px;
+  padding: 20px 12px;
+  background-color: alpha(@bg, 0.45);
+  border-right: 1px solid alpha(@line, 0.6);
 }
-
-.sidebar-title {
-  font-size: 15px;
-  font-weight: 700;
-  color: #f38ba8;
-  padding: 4px 8px 12px 8px;
-}
-
-.sidebar-btn {
-  background: transparent;
-  color: #cdd6f4;
+button { box-shadow: none; text-shadow: none; outline-offset: 2px; transition: background-color 140ms ease-out, color 140ms ease-out; }
+button:focus-visible, entry:focus-within, .field:focus-within { outline: 2px solid @accent; }
+.nav {
+  background: none;
   border: none;
-  border-radius: 6px;
-  padding: 8px 10px;
-  font-size: 13px;
+  border-radius: 11px;
+  padding: 10px 12px;
+  color: @muted;
 }
+.nav.small { padding: 6px 10px; }
+.nav .nav-label { font-weight: 600; }
+.nav:hover { background-color: alpha(@raised, 0.7); color: @text; }
+.nav:checked { background: alpha(@accent, 0.16); color: @text; }
+.nav:checked image { color: @accent; }
 
-.sidebar-btn:hover {
-  background-color: #313244;
-}
+.topbar { padding: 12px 16px 4px 28px; min-height: 40px; }
+.dot { min-width: 9px; min-height: 9px; border-radius: 9px; background-color: #d9694f; }
+.dot.on { background-color: #94a86b; }
+dropdown > button { background: none; border: none; color: @text; font-weight: 600; border-radius: 10px; }
+dropdown > button:hover { background-color: @raised; }
+popover > contents { background-color: @surface; color: @text; border: 1px solid @line; border-radius: 14px; }
+tooltip { background-color: @raised; color: @text; border: 1px solid @line; border-radius: 8px; }
+windowcontrols button { color: @muted; }
 
-.sidebar-section-label {
-  color: #6c7086;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 10px 10px 2px 10px;
-}
+/* Buttons */
+.primary, .secondary, .quiet, .choice { border-radius: 11px; padding: 9px 18px; font-weight: 600; border: none; }
+.primary { background: @accent; color: @on_accent; }
+.primary:hover { background: mix(@accent, @text, 0.18); }
+.primary:active, .secondary:active { background: mix(@accent, @bg, 0.2); color: @on_accent; }
+.secondary, .choice { background: @raised; color: @text; }
+.secondary:hover, .choice:hover { background: mix(@raised, @accent, 0.2); }
+.choice:checked { background: @accent; color: @on_accent; }
+.quiet, .icon { background: none; border: none; color: @muted; }
+.quiet:hover, .icon:hover { background-color: @raised; color: @text; }
+.icon { border-radius: 10px; min-width: 34px; min-height: 34px; padding: 0; }
+button:disabled { opacity: 0.45; }
 
-/* --- Center / chat pane --- */
-.center-pane {
-  background-color: #1e1e2e;
-  padding: 0;
-}
+.chip { background: @surface; border: 1px solid @line; border-radius: 20px; padding: 5px 12px; color: @text; }
+.chip:hover { background: @raised; }
+.chip .chip-label { font-size: 13px; font-weight: 500; }
+.filter:not(:checked) { opacity: 0.45; }
 
-.chat-header {
-  padding: 12px 16px;
-  border-bottom: 1px solid #313244;
-}
+/* Category marks */
+.swatch { min-width: 9px; min-height: 9px; border-radius: 3px; }
+.swatch.coding-pattern { background-color: #94a86b; }
+.swatch.coding-error { background-color: #d9694f; }
+.swatch.thing-learned { background-color: #e3b04b; }
+.swatch.final-summary { background-color: #8fa9a3; }
 
-.chat-header-title {
-  font-size: 13px;
-  color: #6c7086;
-}
-
-.messages-area {
-  background-color: #1e1e2e;
-  padding: 16px;
-}
-
-textview {
-  background-color: transparent;
-  color: #cdd6f4;
-  font-size: 13px;
-}
-
-textview text {
-  background-color: transparent;
-}
-
-/* --- Input bar --- */
-.input-bar {
-  background-color: #11111b;
-  border: 1px solid #313244;
-  border-radius: 10px;
-  padding: 8px 10px;
-  margin: 12px 16px 16px 16px;
-}
-
-.input-entry {
-  background: transparent;
-  color: #cdd6f4;
-  border: none;
-  font-size: 13px;
+/* Fields */
+entry, .field {
+  background: @surface;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 12px;
   box-shadow: none;
 }
+entry { padding: 5px 12px; min-height: 30px; }
+textview, textview text { background: none; color: @text; caret-color: @accent; }
+.hint { color: @muted; margin: 12px 14px; }
 
-.send-btn {
-  background-color: #89b4fa;
-  color: #1e1e2e;
-  border: none;
-  border-radius: 8px;
-  padding: 6px 14px;
-  font-weight: 600;
-  font-size: 12px;
-}
+/* Pages */
+.page { padding: 16px 28px 26px 28px; }
+.chat-log { padding: 4px 12px 12px 2px; }
+.reading { padding: 16px 28px 28px 28px; }
+.welcome { padding: 20px; }
+.card { background-color: alpha(@surface, 0.85); border: 1px solid alpha(@line, 0.7); border-radius: 16px; padding: 18px 20px; }
+.item { background: alpha(@surface, 0.85); border: 1px solid alpha(@line, 0.7); border-radius: 12px; padding: 12px 16px; font-weight: 400; color: @text; }
+.item:hover { background: @raised; }
 
-.send-btn:hover {
-  background-color: #a6c8ff;
-}
+.question { background-color: @raised; border-radius: 16px 16px 4px 16px; padding: 12px 16px; margin-left: 80px; }
+.code-block { background-color: alpha(@bg, 0.75); border: 1px solid alpha(@line, 0.6); border-radius: 12px; }
+.code { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "Adwaita Mono", monospace; font-size: 13px; padding: 14px 16px; }
 
-/* --- Graph pane --- */
-.graph-pane {
-  background-color: #11111b;
-  border-left: 1px solid #313244;
-}
+.list-pane { padding: 16px 12px 16px 28px; border-right: 1px solid alpha(@line, 0.5); }
+.notes { background: none; }
+.notes row { border-radius: 10px; padding: 9px 10px; color: @text; }
+.notes row:hover { background-color: alpha(@raised, 0.6); }
+.notes row:selected { background: alpha(@accent, 0.16); color: @text; }
 
-.graph-header {
-  padding: 12px 16px;
-  border-bottom: 1px solid #313244;
-  font-size: 13px;
-  color: #6c7086;
-}
+levelbar trough { background-color: @raised; border-radius: 6px; min-height: 8px; border: none; padding: 0; }
+levelbar block.filled { background-color: #d9694f; border-radius: 6px; min-height: 8px; border: none; }
+levelbar block.empty { background: none; border: none; }
 
-.graph-canvas {
-  background-color: #11111b;
-}
+.map-bar { margin: 14px 24px 20px 28px; }
+.toast { background-color: @text; color: @bg; border-radius: 14px; padding: 12px 20px; font-weight: 600; }
+scrollbar, scrollbar trough { background: none; border: none; }
+scrollbar slider { background-color: alpha(@muted, 0.5); }
