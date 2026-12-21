@@ -7,7 +7,7 @@ members = [
     "crates/engine",
     "crates/obsidian-store",
     "crates/tools",
-    "crates/app",
+    "crates/cli",
     "crates/desktop",
 ]
 

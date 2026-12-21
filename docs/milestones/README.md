@@ -5,6 +5,7 @@ left.
 
 | | Date | Milestone |
 | --- | --- | --- |
+| [06](06-command-line.md) | 2026-12-21 | The `odoc` command line |
 | [05](05-desktop-redesign.md) | 2026-12-21 | Fast and minimal desktop app |
 | [04](04-shared-engine.md) | 2026-12-21 | Shared engine and provider registry |
 | [03](03-hosted-models.md) | 2026-12-21 | Hosted models and an animated mind map |

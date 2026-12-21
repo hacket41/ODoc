@@ -1,7 +1,7 @@
 # ODoc
 
-Desktop agent (Rust, GTK4) that documents coding sessions as linked notes in an
-Obsidian vault and recalls past mistakes. Models run on Ollama or at a hosted
+Desktop app (Rust, GTK4) and command line that document coding sessions as linked notes in an
+Obsidian vault and recall past mistakes. Models run on Ollama or at a hosted
 provider. See `README.md` for usage.
 
 ## Where to look
@@ -16,12 +16,12 @@ the file for the folder you are changing.
 | `crates/obsidian-store` | `docs/progress/obsidian-store.md` |
 | `crates/tools` | `docs/progress/tools.md` |
 | `crates/desktop` | `docs/progress/desktop.md` |
-| `crates/app` | `docs/progress/app.md` |
+| `crates/cli` | `docs/progress/cli.md` |
 
 ## Commands
 ```sh
 cargo run -p desktop
-cargo run -p app -- <vault-folder> <model> < session.txt
+cargo run -p cli                      # the `odoc` command line
 cargo test --workspace
 cargo clippy --workspace --all-targets
 ```

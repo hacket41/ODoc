@@ -1,0 +1,77 @@
+# Command line
+
+`odoc` uses the settings and the vault of the desktop app. On first start it asks for a
+vault folder and a model.
+
+## Conversation
+
+```sh
+odoc
+```
+
+| Type | |
+| --- | --- |
+| A question | Notes that match are given to the model and named above the answer |
+| `@src/main.rs` | Adds that file to the question. Up to 60 kB, text only, no `.env*`, `*.pem` or `*.key` |
+| `/` | Lists the commands. The start of a name is enough: `/mi` runs `/mistakes` |
+
+| Key | |
+| --- | --- |
+| Tab | Completes commands, note titles after `/open`, and paths |
+| Alt+Enter, Ctrl+J | New line |
+| Up, Ctrl+R | Earlier questions |
+| Esc, Ctrl+C | Stops an answer |
+| Ctrl+D | Leaves |
+
+| Command | |
+| --- | --- |
+| `/save` | Turns the conversation into notes |
+| `/document <file>` | Turns a file into notes |
+| `/project [folder]` | Turns the last day of git work into notes. Asks first, and can show what would be sent |
+| `/notes [words]` | Lists or searches notes |
+| `/open <title>` | Shows a note. Part of the title is enough |
+| `/mistakes` | Past mistakes, most frequent first |
+| `/model [name]` | Chooses a model |
+| `/login [provider]` | Chooses a provider and sets its key |
+| `/vault [folder]` | Uses another vault |
+| `/export` | Saves the notes as a dataset for fine-tuning |
+| `/status` | Shows the settings in use |
+| `/new` | Starts a new conversation |
+| `/exit` | Leaves |
+
+The model sees what you type, the files you add and the notes that match. It does not
+read other files, run commands or change your code.
+
+## One-off use
+
+```sh
+odoc -p "question"               # answers and stops
+git diff | odoc -p "any mistakes I made before?"
+odoc document session.txt        # or pipe text in
+odoc project ~/code/thing        # --show prints the material and sends nothing
+odoc notes tokio mutex
+odoc open "Mutex held across await"
+odoc mistakes
+odoc models
+odoc status
+```
+
+In a pipe there are no colours and no questions, and errors go to standard error with
+exit code 1. `odoc project` then sends without asking.
+
+Long material is cut to its start and end, 32 000 characters in all.
+
+## Another vault, provider or model for one run
+
+```sh
+odoc --vault ~/other --provider ollama --model qwen3:4b
+```
+
+These don't change your settings. In the environment:
+
+| Variable | |
+| --- | --- |
+| `ODOC_PROVIDER`, `ODOC_MODEL` | As the options |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `ODOC_API_KEY` | Keys. A saved key wins |
+| `OLLAMA_URL`, `ODOC_API_URL` | Address of Ollama, and of "Self-hosted or other" |
+| `NO_COLOR` | No colours |

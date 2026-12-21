@@ -1,7 +1,10 @@
 # tools
 
-`project` reads recent git work and leaves out `.env*`, `*.pem` and `*.key` files.
+Material for the agent. `project` reads recent git work, `files` the files named
+with an @ in a question.
+
+## Rules
+- Both leave out `.env*`, `*.pem` and `*.key`; `files` also follows links to check.
 
 ## State
-`project` is done. `create_note`, `link_notes` and `search_vault` are empty files:
-fill them when chat gets tool calls, or remove them.
+Done and tested. If chat gets tool calls, they belong here.
