@@ -1,8 +1,7 @@
 use agent_core::agent::Agent;
 use agent_core::ports::LlmClient;
-use llm_hosted::client::HostedClient;
-use llm_hosted::provider;
-use llm_ollama::client::{OllamaClient, DEFAULT_URL};
+use engine::provider::{CUSTOM, OLLAMA};
+use engine::Settings;
 use obsidian_store::vault::VaultStore;
 use std::io::Read;
 use std::sync::Arc;
@@ -19,16 +18,12 @@ ODOC_API_KEY, and the address for custom from ODOC_API_URL.
 OLLAMA_URL sets the Ollama address (default http://localhost:11434).";
 
 fn client() -> anyhow::Result<Arc<dyn LlmClient>> {
-    let var = |name: &str| std::env::var(name).unwrap_or_default();
-    let id = var("ODOC_PROVIDER");
-    if id.is_empty() || id == "ollama" {
-        let url = std::env::var("OLLAMA_URL").unwrap_or_else(|_| DEFAULT_URL.into());
-        return Ok(Arc::new(OllamaClient::new(url)));
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let mut settings = Settings { provider: var("ODOC_PROVIDER").or(Some(OLLAMA.into())), ..Settings::default() };
+    for (id, name) in [(OLLAMA, "OLLAMA_URL"), (CUSTOM, "ODOC_API_URL")] {
+        settings.addresses.extend(var(name).map(|url| (id.to_string(), url)));
     }
-    let provider = provider::find(&id).ok_or_else(|| anyhow::anyhow!("there is no provider called {id}"))?;
-    let key = var(provider.key_env);
-    anyhow::ensure!(!key.is_empty() || id == provider::CUSTOM, "set {} to your API key", provider.key_env);
-    Ok(Arc::new(HostedClient::new(provider, &var("ODOC_API_URL"), &key)?))
+    settings.connect()
 }
 
 #[tokio::main]

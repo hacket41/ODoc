@@ -1,4 +1,5 @@
-use super::widgets::{button, clear, column, heading, label, paragraph, row, scroller};
+use super::clamp::clamp;
+use super::widgets::{button, clear, column, heading, label, paragraph, row, scroller, when_seen};
 use crate::app::{finish, later, spawn, App, Event};
 use agent_core::note::{Note, NoteKind};
 use gtk::prelude::*;
@@ -7,19 +8,19 @@ use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let head = heading(
-        "Learning from mistakes",
-        "Mistakes that apply are given to the model with every question, and repeated ones weigh more.",
+        "Mistakes",
+        "The ones that apply go to the model with every question. Repeated ones weigh more.",
     );
-    let mistakes = column(6);
+    let mistakes = column(2);
 
-    let export = button("Export dataset", "primary");
+    let export = button("Export dataset", "secondary");
     export.set_halign(gtk::Align::Start);
     let dataset = column(10);
-    dataset.add_css_class("card");
+    dataset.add_css_class("section");
     dataset.append(&label("Fine-tune a model", "h2"));
     dataset.append(&paragraph(
-        "Saves your errors, patterns and lessons as chat examples in Training/odoc-dataset.jsonl. \
-         Tools such as Unsloth and Axolotl can train a model on that file. ODoc does not run the training itself.",
+        "Saves your notes as chat examples in Training/odoc-dataset.jsonl, for tools such as Unsloth and Axolotl. \
+         ODoc does not run the training itself.",
         "muted",
     ));
     dataset.append(&export);
@@ -49,7 +50,6 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         let notes = app.notes.borrow();
         let mut errors: Vec<&Note> = notes.iter().filter(|n| n.kind == NoteKind::Error).collect();
         errors.sort_by(|a, b| b.occurrences.cmp(&a.occurrences).then_with(|| a.title.cmp(&b.title)));
-        let most = errors.first().map_or(1, |n| n.occurrences).max(5);
         export.set_sensitive(notes.iter().any(|n| n.kind != NoteKind::Summary));
         if errors.is_empty() {
             mistakes.append(&paragraph("No mistakes on record yet.", "lead"));
@@ -65,16 +65,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
                 text.append(&tip);
             }
             line.append(&text);
-            let bar = gtk::LevelBar::builder()
-                .max_value(f64::from(most))
-                .value(f64::from(note.occurrences))
-                .width_request(120)
-                .valign(gtk::Align::Center)
-                .build();
-            line.append(&bar);
             let times = if note.occurrences == 1 { "once".into() } else { format!("{} times", note.occurrences) };
             let times = label(&times, "muted");
-            times.set_width_chars(8);
             line.append(&times);
             let item = gtk::Button::builder().child(&line).css_classes(["item"]).build();
             let (app, title) = (app.clone(), note.title.clone());
@@ -82,11 +74,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             mistakes.append(&item);
         }
     };
-    fill(app);
-    app.listen(move |app, event| {
-        if event == Event::Notes {
-            fill(app);
-        }
-    });
-    scroller(&content).upcast()
+    let page = scroller(&clamp(&content, 760));
+    when_seen(app, &page, Event::Notes, fill);
+    page.upcast()
 }

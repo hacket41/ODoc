@@ -35,8 +35,7 @@ version = "0.1.0"
 dependencies = [
  "agent_core",
  "anyhow",
- "llm-hosted",
- "llm-ollama",
+ "engine",
  "obsidian-store",
  "tokio",
 ]
@@ -192,14 +191,9 @@ version = "0.1.0"
 dependencies = [
  "agent_core",
  "anyhow",
- "dirs",
+ "engine",
  "gtk4",
- "llm-hosted",
- "llm-ollama",
  "obsidian-store",
- "pangocairo",
- "serde",
- "serde_json",
  "tokio",
  "tools",
 ]
@@ -248,6 +242,21 @@ dependencies = [
  "rustversion",
  "scopeguard",
  "simdutf8",
+]
+
+[[package]]
+name = "engine"
+version = "0.1.0"
+dependencies = [
+ "agent_core",
+ "anyhow",
+ "dirs",
+ "llm-hosted",
+ "llm-ollama",
+ "obsidian-store",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1183,32 +1192,6 @@ dependencies = [
  "glib-sys",
  "gobject-sys",
  "libc",
- "system-deps",
-]
-
-[[package]]
-name = "pangocairo"
-version = "0.20.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58890dc451db9964ac2d8874f903a4370a4b3932aa5281ff0c8d9810937ad84f"
-dependencies = [
- "cairo-rs",
- "glib",
- "libc",
- "pango",
- "pangocairo-sys",
-]
-
-[[package]]
-name = "pangocairo-sys"
-version = "0.20.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9952903f88aa93e2927e7bca2d1ebae64fc26545a9280b4ce6bddeda26b5c42"
-dependencies = [
- "cairo-sys-rs",
- "glib-sys",
- "libc",
- "pango-sys",
  "system-deps",
 ]
 

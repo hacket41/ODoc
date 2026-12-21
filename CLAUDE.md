@@ -11,6 +11,7 @@ the file for the folder you are changing.
 | Folder | Progress and notes |
 | --- | --- |
 | `crates/agent_core` | `docs/progress/agent_core.md` |
+| `crates/engine` | `docs/progress/engine.md` |
 | `crates/llm-ollama`, `crates/llm-hosted` | `docs/progress/llm.md` |
 | `crates/obsidian-store` | `docs/progress/obsidian-store.md` |
 | `crates/tools` | `docs/progress/tools.md` |
@@ -37,3 +38,5 @@ cargo clippy --workspace --all-targets
 - Tests pass before each commit. Work on a branch, not on `main`. Don't push.
 - In the same commit, update `STATUS.md` and the file of the folder you changed.
   Keep them short: replace what is out of date instead of adding to it.
+- A significant change also gets a file in `docs/milestones/`. `docs/README.md` says
+  what goes where.

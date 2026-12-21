@@ -1,20 +1,17 @@
 //! State shared by all pages, and the bridge to the async engine.
 
-use crate::config::{load_keys, AppConfig};
 use agent_core::agent::{Agent, Documented};
 use agent_core::note::Note;
-use agent_core::ports::{LlmClient, NoteStore};
+use agent_core::ports::NoteStore;
+use engine::Settings;
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use llm_hosted::client::HostedClient;
-use llm_hosted::provider::{self, Provider};
-use llm_ollama::client::{OllamaClient, DEFAULT_URL};
 use obsidian_store::vault::VaultStore;
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use tokio::runtime::Runtime;
 use tokio::task::{AbortHandle, JoinHandle};
 
@@ -44,6 +41,7 @@ pub enum Event {
     Models,
     Busy,
     Theme,
+    Fonts,
 }
 
 type Listener = Box<dyn Fn(&Rc<App>, Event)>;
@@ -52,7 +50,7 @@ pub struct App {
     pub window: gtk::ApplicationWindow,
     pub pages: gtk::Stack,
     pub toasts: gtk::Revealer,
-    pub config: RefCell<AppConfig>,
+    pub config: RefCell<Settings>,
     pub notes: RefCell<Vec<Note>>,
     /// Models the provider offers, or why it can't be reached.
     pub models: RefCell<Result<Vec<String>, String>>,
@@ -67,7 +65,8 @@ pub struct App {
 impl App {
     pub fn new(window: gtk::ApplicationWindow) -> Rc<Self> {
         let toasts = gtk::Revealer::builder()
-            .transition_type(gtk::RevealerTransitionType::SlideUp)
+            .transition_type(gtk::RevealerTransitionType::Crossfade)
+            .transition_duration(160)
             .halign(gtk::Align::Center)
             .valign(gtk::Align::End)
             .margin_bottom(28)
@@ -75,7 +74,7 @@ impl App {
             .build();
         let pages = gtk::Stack::builder()
             .transition_type(gtk::StackTransitionType::Crossfade)
-            .transition_duration(140)
+            .transition_duration(120)
             .hexpand(true)
             .vexpand(true)
             .build();
@@ -83,7 +82,7 @@ impl App {
             window,
             pages,
             toasts,
-            config: RefCell::new(AppConfig::load()),
+            config: RefCell::new(Settings::load()),
             notes: RefCell::default(),
             models: RefCell::new(Ok(vec![])),
             selected: RefCell::default(),
@@ -104,11 +103,28 @@ impl App {
         }
     }
 
-    pub fn update_config(&self, change: impl FnOnce(&mut AppConfig)) {
-        change(&mut self.config.borrow_mut());
-        let saved = self.config.borrow().save();
-        if let Err(e) = saved {
-            self.toast(&format!("Settings were not saved: {e}"));
+    pub fn update_config(&self, change: impl FnOnce(&mut Settings)) {
+        match Settings::update(change) {
+            Ok(saved) => *self.config.borrow_mut() = saved,
+            Err(e) => self.toast(&format!("Settings were not saved: {e:#}")),
+        }
+    }
+
+    /// Takes over what the command line changed meanwhile.
+    fn read_config(self: &Rc<Self>) {
+        let new = Settings::load();
+        let old = self.config.replace(new.clone());
+        if (&old.font, &old.code_font, old.text_size) != (&new.font, &new.code_font, new.text_size) {
+            self.emit(Event::Fonts);
+        }
+        if old.theme != new.theme {
+            self.emit(Event::Theme);
+        }
+        if old.provider != new.provider || old.addresses != new.addresses {
+            let app = self.clone();
+            later(async move { app.refresh_models().await });
+        } else if old.model() != new.model() {
+            self.emit(Event::Models);
         }
     }
 
@@ -137,57 +153,12 @@ impl App {
         self.config.borrow().vault_path.clone()
     }
 
-    pub fn ollama_url(&self) -> String {
-        self.config.borrow().ollama_url.clone().unwrap_or_else(|| DEFAULT_URL.into())
-    }
-
-    /// The hosted provider in use, or none for Ollama.
-    pub fn provider(&self) -> Option<&'static Provider> {
-        self.config.borrow().provider.as_deref().and_then(provider::find)
-    }
-
-    pub fn provider_name(&self) -> &'static str {
-        self.provider().map_or("Ollama", |p| p.name)
-    }
-
-    /// The saved key, or else the one in the environment.
-    pub fn api_key(&self, provider: &Provider) -> String {
-        load_keys().remove(provider.id).or_else(|| std::env::var(provider.key_env).ok()).unwrap_or_default()
-    }
-
-    fn client(&self) -> anyhow::Result<Arc<dyn LlmClient>> {
-        let Some(provider) = self.provider() else { return Ok(Arc::new(OllamaClient::new(self.ollama_url()))) };
-        let url = self.config.borrow().custom_url.clone().unwrap_or_default();
-        Ok(Arc::new(HostedClient::new(provider, &url, &self.api_key(provider))?))
-    }
-
-    pub fn model(&self) -> Option<String> {
-        let config = self.config.borrow();
-        match &config.provider {
-            Some(id) => config.hosted_models.get(id).cloned(),
-            None => config.model.clone(),
-        }
-    }
-
-    pub fn set_model(&self, model: Option<String>) {
-        self.update_config(|c| match (c.provider.clone(), model) {
-            (None, model) => c.model = model,
-            (Some(id), Some(model)) => drop(c.hosted_models.insert(id, model)),
-            (Some(id), None) => drop(c.hosted_models.remove(&id)),
-        });
-    }
-
     /// The agent for the current settings, or what is missing to have one.
     pub fn agent(&self) -> anyhow::Result<Agent> {
-        let vault = self.vault().ok_or_else(|| anyhow::anyhow!("Choose a vault folder first"))?;
         if let Err(e) = &*self.models.borrow() {
             anyhow::bail!("{e}");
         }
-        let model = self.model().ok_or_else(|| match self.provider() {
-            None => anyhow::anyhow!("Ollama has no models yet. Get one with: ollama pull qwen3:4b"),
-            Some(p) => anyhow::anyhow!("{} offers no models with this key", p.name),
-        })?;
-        Ok(Agent::new(self.client()?, Arc::new(VaultStore::new(vault)), model))
+        self.config.borrow().agent()
     }
 
     /// Sets up the folder as a vault and switches to it.
@@ -202,6 +173,7 @@ impl App {
 
     /// Reads the vault again, picking up edits made in Obsidian.
     pub async fn reload(self: &Rc<Self>) {
+        self.read_config();
         let Some(vault) = self.vault() else { return };
         let store = VaultStore::new(vault.clone());
         match finish(spawn(async move { store.load_notes().await })).await {
@@ -219,7 +191,8 @@ impl App {
     pub async fn refresh_models(self: &Rc<Self>) {
         let count = self.lookup.get().wrapping_add(1);
         self.lookup.set(count);
-        let found = match self.client() {
+        let client = self.config.borrow().connect();
+        let found = match client {
             Ok(client) => finish(spawn(async move { client.list_models().await })).await,
             Err(e) => Err(e),
         };
@@ -227,13 +200,11 @@ impl App {
             // The provider was changed meanwhile, and a newer lookup is running.
             return;
         }
-        let found = found.map_err(|e| e.to_string());
+        let found = found.map_err(|e| format!("{e:#}"));
         if let Ok(models) = &found {
-            if !self.model().is_some_and(|m| models.contains(&m)) {
-                self.set_model(match self.provider() {
-                    Some(p) => p.first_model(models),
-                    None => models.first().cloned(),
-                });
+            let model = self.config.borrow().fitting_model(models);
+            if model != self.config.borrow().model() {
+                self.update_config(|c| c.set_model(model));
             }
         }
         *self.models.borrow_mut() = found;

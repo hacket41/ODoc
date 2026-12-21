@@ -1,3 +1,4 @@
+use super::clamp::clamp;
 use super::focus_when_shown;
 use super::widgets::{button, clear, column, heading, label, paragraph, row, scroller, swatch, text_area, text_of};
 use crate::app::{finish, later, spawn, App, Event};
@@ -8,25 +9,25 @@ use std::rc::Rc;
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let head = heading(
         "Document a session",
-        "ODoc sorts it into patterns, errors, things learned and a final summary, then links them in your vault.",
+        "Sorted into patterns, errors, lessons and a summary, and linked in your vault.",
     );
     let (field, input) = text_area("Paste notes, an error log, a diff or a conversation");
     field.set_vexpand(true);
     field.set_size_request(-1, 220);
 
-    let go = button("Document this session", "primary");
-    let capture = button("Load recent project work", "secondary");
+    let go = button("Document", "primary");
+    let capture = button("Load recent project work", "quiet");
     let actions = row(10);
     actions.append(&go);
     actions.append(&capture);
 
-    let results = column(8);
+    let results = column(2);
     let content = column(16);
     content.append(&head);
     content.append(&field);
     content.append(&actions);
     content.append(&results);
-    let page = scroller(&content);
+    let page = scroller(&clamp(&content, 760));
     content.add_css_class("page");
     focus_when_shown(&page, &input);
 
@@ -59,7 +60,9 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             }
             let (app, input, results) = (app.clone(), input.clone(), results.clone());
             clear(&results);
-            results.append(&paragraph("Reading the session. This can take a few minutes on a local model.", "muted"));
+            let wait = paragraph("Reading the session. This can take a few minutes on a local model.", "muted");
+            wait.add_css_class("waiting");
+            results.append(&wait);
             later(async move {
                 let outcome = app.document(source.clone()).await;
                 clear(&results);
@@ -70,7 +73,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
                         }
                         show(&app, &results, &saved);
                     }
-                    Err(e) => results.append(&paragraph(&e.to_string(), "error")),
+                    Err(e) => results.append(&paragraph(&format!("{e:#}"), "error")),
                 }
             });
         });
@@ -94,7 +97,7 @@ fn show(app: &Rc<App>, results: &gtk::Box, saved: &[Documented]) {
         line.append(&name);
         let state = if entry.repeated { format!("seen {} times", note.occurrences) } else { "new".into() };
         line.append(&label(&format!("{}, {state}", note.kind.folder()), "muted"));
-        let item = gtk::Button::builder().child(&line).css_classes(["item"]).build();
+        let item = gtk::Button::builder().child(&line).css_classes(["item", "arrive"]).build();
         let (app, title) = (app.clone(), note.title.clone());
         item.connect_clicked(move |_| app.open_note(&title));
         results.append(&item);
