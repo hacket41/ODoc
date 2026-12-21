@@ -4,10 +4,14 @@ use std::path::PathBuf;
 pub const APP_ID: &str = "dev.obsidianagent.app";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct AppConfig {
     pub vault_path: Option<PathBuf>,
     pub font: Option<String>,
     pub theme: Option<String>,
+    pub ollama_url: Option<String>,
+    pub model: Option<String>,
+    pub project_path: Option<PathBuf>,
 }
 
 fn config_path() -> PathBuf {
@@ -34,4 +38,22 @@ impl AppConfig {
         std::fs::write(path, serde_json::to_string_pretty(self)?)?;
         Ok(())
     }
+
+    pub fn is_light(&self) -> bool {
+        self.theme.as_deref() == Some("light")
+    }
+}
+
+/// Turns what someone types into a path field into a full path.
+pub fn parse_path(text: &str) -> anyhow::Result<PathBuf> {
+    let text = text.trim();
+    let path = match text.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("can't find your home folder"))?;
+            home.join(rest.trim_start_matches('/'))
+        }
+        _ => PathBuf::from(text),
+    };
+    anyhow::ensure!(path.is_absolute(), "use a full path, such as ~/Documents/ODoc");
+    Ok(path)
 }
