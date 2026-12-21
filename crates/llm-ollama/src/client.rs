@@ -44,6 +44,8 @@ impl OllamaClient {
         });
         if let Some(schema) = req.schema {
             body["format"] = schema;
+            // Reasoning before a structured reply took qwen3:4b ten minutes on a CPU.
+            body["think"] = json!(false);
         }
         let resp = self
             .http

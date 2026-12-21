@@ -48,7 +48,13 @@ Updated 2026-12-21, branch `dev/documenting-agent` (not merged or pushed).
   desktop portal's).
 - Replies cut off at the token limit are reported (`llm-ollama`), tested with a
   stand-in server only.
-- Not tested yet: a real Ollama model, the folder picker through a desktop portal,
-  opening notes and the canvas in Obsidian.
-- Next: try a real model (`qwen3:4b` or `qwen3:8b`) and tune the prompts in
-  `agent.rs`. After that, fill or remove the empty stubs in `tools`.
+- Tried `qwen3:4b` on a CPU through the command line, one sample session. Thinking is
+  off for documents (`think: false`): 41 s instead of 9m40s. The model had copied the
+  "happened 3 times" text into a title, so the repeat was not counted; the prompt
+  now keeps titles on their own line (unit test only, not rerun on a model).
+- Known gap: in the 41 s run the model left out one of two errors in the session.
+- Not tested yet: that repeats are counted with a real model, chat with a real model,
+  `think: false` on models without thinking, the folder picker through a desktop
+  portal, opening notes and the canvas in Obsidian.
+- Next: rerun a session with a known mistake and tune `DOCUMENT_PROMPT` until no
+  error is left out. After that, fill or remove the empty stubs in `tools`.
