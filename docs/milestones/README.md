@@ -1,0 +1,12 @@
+# Milestones
+
+Newest first. Each file says what changed, why, how it was checked, and what is
+left.
+
+| | Date | Milestone |
+| --- | --- | --- |
+| [03](03-hosted-models.md) | 2026-12-21 | Hosted models and an animated mind map |
+| [02](02-documenting-agent.md) | 2026-12-20 | The documenting agent and its GTK interface |
+| [01](01-foundation.md) | 2026-09-25 to 2026-10-08 | Crates, and the move from GPUI to GTK |
+
+To add one, copy the headings of the newest file and take the next number.

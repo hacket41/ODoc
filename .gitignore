@@ -23,5 +23,5 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
-#MD
+# A personal vault kept next to the code. Markdown is not ignored anywhere else.
 /vault
