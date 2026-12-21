@@ -10,6 +10,13 @@ pub const DEFAULT_URL: &str = "http://localhost:11434";
 /// Ollama's own default is small enough to silently cut a session short.
 const CONTEXT_TOKENS: u32 = 16_384;
 
+const OUT_OF_ROOM: &str = "the model ran out of room before it finished. Try a shorter text, or another model";
+
+/// Ollama reports a reply that hit the token limit as a success.
+fn cut_short(reply: &Value) -> bool {
+    reply["done_reason"] == "length"
+}
+
 pub struct OllamaClient {
     base_url: String,
     http: reqwest::Client,
@@ -63,6 +70,7 @@ impl OllamaClient {
 impl LlmClient for OllamaClient {
     async fn complete(&self, req: CompletionRequest) -> anyhow::Result<String> {
         let resp: Value = self.post_chat(req, false).await?.json().await?;
+        anyhow::ensure!(!cut_short(&resp), "{OUT_OF_ROOM}");
         Ok(resp["message"]["content"].as_str().unwrap_or_default().to_string())
     }
 
@@ -70,6 +78,7 @@ impl LlmClient for OllamaClient {
         let mut resp = self.post_chat(req, true).await?;
         let mut pending: Vec<u8> = vec![];
         let mut full = String::new();
+        let mut out_of_room = false;
         while let Some(chunk) = resp.chunk().await.context("the connection to Ollama was lost")? {
             pending.extend_from_slice(&chunk);
             // Replies are one JSON object per line; a chunk can end mid-line.
@@ -79,12 +88,15 @@ impl LlmClient for OllamaClient {
                 if let Some(error) = value["error"].as_str() {
                     anyhow::bail!("Ollama stopped: {error}");
                 }
+                out_of_room |= cut_short(&value);
                 if let Some(piece) = value["message"]["content"].as_str().filter(|p| !p.is_empty()) {
                     full.push_str(piece);
                     let _ = out.send(piece.to_string());
                 }
             }
         }
+        // A partial answer is still worth showing; no answer needs a reason.
+        anyhow::ensure!(!(out_of_room && full.trim().is_empty()), "{OUT_OF_ROOM}");
         anyhow::ensure!(!full.trim().is_empty(), "the model returned an empty answer");
         Ok(full)
     }
@@ -116,5 +128,51 @@ mod tests {
         for url in ["localhost:11434", "http://localhost:11434/", " http://localhost:11434/v1 "] {
             assert_eq!(OllamaClient::new(url).base_url, "http://localhost:11434");
         }
+    }
+
+    /// Answers one request with `body` and returns the address to ask.
+    async fn stand_in(body: &'static str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = vec![];
+            // The request is a JSON object, so it ends with a brace.
+            while !request.ends_with(b"}") {
+                let mut part = [0; 4096];
+                let n = socket.read(&mut part).await.unwrap();
+                request.extend_from_slice(&part[..n]);
+            }
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            socket.write_all(format!("{head}{body}").as_bytes()).await.unwrap();
+        });
+        address
+    }
+
+    fn request() -> CompletionRequest {
+        CompletionRequest { model: "m".into(), messages: vec![], temperature: 0.0, schema: None }
+    }
+
+    #[tokio::test]
+    async fn a_document_that_was_cut_short_is_an_error() {
+        let url = stand_in(r#"{"message":{"content":"{\"summary\":"},"done_reason":"length"}"#).await;
+        let error = OllamaClient::new(url).complete(request()).await.unwrap_err();
+        assert!(error.to_string().contains("ran out of room"), "{error}");
+
+        let url = stand_in(r#"{"message":{"content":"{}"},"done_reason":"stop"}"#).await;
+        assert_eq!(OllamaClient::new(url).complete(request()).await.unwrap(), "{}");
+    }
+
+    #[tokio::test]
+    async fn a_chat_keeps_a_partial_answer_but_explains_an_empty_one() {
+        let ask = |body| async move {
+            let (out, _pieces) = tokio::sync::mpsc::unbounded_channel();
+            OllamaClient::new(stand_in(body).await).stream(request(), out).await
+        };
+        let partial = "{\"message\":{\"content\":\"Half\"}}\n{\"message\":{\"content\":\"\"},\"done_reason\":\"length\"}\n";
+        assert_eq!(ask(partial).await.unwrap(), "Half");
+        let thinking = "{\"message\":{\"content\":\"\",\"thinking\":\"hm\"}}\n{\"message\":{\"content\":\"\"},\"done_reason\":\"length\"}\n";
+        assert!(ask(thinking).await.unwrap_err().to_string().contains("ran out of room"));
     }
 }
