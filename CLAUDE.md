@@ -40,9 +40,15 @@ cargo clippy --workspace --all-targets
 - Update Status below in the same commit as the major change.
 
 ## Status
-Updated 2026-12-20, branch `dev/documenting-agent` (not merged or pushed).
+Updated 2026-12-21, branch `dev/documenting-agent` (not merged or pushed).
 - Done: documenting, recall, vault and canvas, git capture, all GTK pages, dataset
   export, command line.
-- Not tested yet: a real Ollama model (only a stand-in server), mouse control of the
-  mind map, the folder picker, opening notes and the canvas in Obsidian.
-- Next: try a real model and tune the prompts in `agent.rs`.
+- Checked by mouse in a headless GTK session, dark and light: mind map (drag, pan,
+  zoom, fit, filters, open a note) and the folder picker (GTK's own dialog, not the
+  desktop portal's).
+- Replies cut off at the token limit are reported (`llm-ollama`), tested with a
+  stand-in server only.
+- Not tested yet: a real Ollama model, the folder picker through a desktop portal,
+  opening notes and the canvas in Obsidian.
+- Next: try a real model (`qwen3:4b` or `qwen3:8b`) and tune the prompts in
+  `agent.rs`. After that, fill or remove the empty stubs in `tools`.

@@ -189,7 +189,7 @@ impl Library {
         top.append(&open);
         self.reader.append(&top);
 
-        self.reader.append(&paragraph(&note.title, "title"));
+        self.reader.append(&paragraph(&note.title, "page-title"));
         if !note.tags.is_empty() {
             let tags = note.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join("  ");
             self.reader.append(&paragraph(&tags, "muted"));

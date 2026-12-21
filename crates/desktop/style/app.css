@@ -16,12 +16,12 @@ window {
 }
 
 /* Type */
-.brand, .display, .title, .h2 {
+.brand, .display, .page-title, .h2 {
   font-family: "P052", "Palatino Linotype", "Palatino", "Georgia", serif;
 }
 .brand { font-size: 25px; font-weight: 700; color: @accent; padding: 4px 12px 22px 12px; }
 .display { font-size: 42px; font-weight: 700; }
-.title { font-size: 29px; font-weight: 700; }
+.page-title { font-size: 29px; font-weight: 700; }
 .h2 { font-size: 19px; font-weight: 700; margin-top: 6px; }
 .h3 { font-size: 15px; font-weight: 700; }
 .lead { font-size: 16px; color: @muted; }

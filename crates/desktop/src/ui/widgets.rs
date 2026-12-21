@@ -64,7 +64,7 @@ pub fn swatch(kind: NoteKind) -> gtk::Box {
 pub fn heading(title: &str, about: &str) -> gtk::Box {
     let text = column(4);
     text.set_hexpand(true);
-    text.append(&paragraph(title, "title"));
+    text.append(&paragraph(title, "page-title"));
     text.append(&paragraph(about, "muted"));
     let head = row(10);
     head.append(&text);
@@ -102,14 +102,19 @@ pub fn folder_field(app: &Rc<App>, name: &str) -> (gtk::Box, gtk::Entry) {
     let entry = gtk::Entry::builder().hexpand(true).build();
     entry.update_property(&[gtk::accessible::Property::Label(name)]);
     let browse = button("Browse", "secondary");
-    let (window, target, title) = (app.window.clone(), entry.clone(), name.to_string());
+    let (app, target, title) = (app.clone(), entry.clone(), name.to_string());
     browse.connect_clicked(move |_| {
-        let target = target.clone();
+        let (toaster, target) = (app.clone(), target.clone());
         let dialog = gtk::FileDialog::builder().title(&title).modal(true).build();
-        dialog.select_folder(Some(&window), gio::Cancellable::NONE, move |chosen| {
-            if let Some(path) = chosen.ok().and_then(|f| f.path()) {
-                target.set_text(&path.to_string_lossy());
-                target.emit_activate();
+        dialog.select_folder(Some(&app.window), gio::Cancellable::NONE, move |chosen| {
+            match chosen.map(|f| f.path()) {
+                Ok(Some(path)) => {
+                    target.set_text(&path.to_string_lossy());
+                    target.emit_activate();
+                }
+                Ok(None) => toaster.toast("Choose a folder on this computer"),
+                Err(e) if e.matches(gtk::DialogError::Dismissed) || e.matches(gtk::DialogError::Cancelled) => {}
+                Err(e) => toaster.toast(&format!("The folder picker failed: {e}. Type the path instead.")),
             }
         });
     });

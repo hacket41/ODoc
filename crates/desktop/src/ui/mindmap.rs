@@ -315,6 +315,16 @@ fn pointer_input(app: &Rc<App>, area: &gtk::DrawingArea, map: &Shared) {
             }
         });
     }
+    {
+        let (map, area) = (map.clone(), area.clone());
+        motion.connect_leave(move |_| {
+            // Without this the map stays dimmed around the last node.
+            if map.borrow_mut().hover.take().is_some() {
+                area.set_cursor_from_name(None);
+                area.queue_draw();
+            }
+        });
+    }
     area.add_controller(motion);
 
     let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
