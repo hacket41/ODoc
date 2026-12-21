@@ -95,7 +95,11 @@ fn show(app: &Rc<App>, results: &gtk::Box, saved: &[Documented]) {
         let name = paragraph(&note.title, "item-title");
         name.set_hexpand(true);
         line.append(&name);
-        let state = if entry.repeated { format!("seen {} times", note.occurrences) } else { "new".into() };
+        let state = match (entry.repeated, note.occurrences) {
+            (false, _) => "new".into(),
+            (true, 1) => "known already".to_string(),
+            (true, times) => format!("seen {times} times"),
+        };
         line.append(&label(&format!("{}, {state}", note.kind.folder()), "muted"));
         let item = gtk::Button::builder().child(&line).css_classes(["item", "arrive"]).build();
         let (app, title) = (app.clone(), note.title.clone());

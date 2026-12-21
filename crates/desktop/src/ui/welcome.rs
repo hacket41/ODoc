@@ -1,3 +1,4 @@
+use super::clamp::clamp;
 use super::settings::key_hint;
 use super::widgets::{button, column, folder_field, label, paragraph};
 use crate::app::{later, App};
@@ -7,13 +8,11 @@ use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let page = column(10);
-    page.set_halign(gtk::Align::Center);
-    page.set_valign(gtk::Align::Center);
-    page.set_size_request(480, -1);
+    page.set_margin_start(24);
+    page.set_margin_end(24);
 
     page.append(&label("Welcome to ODoc", "display"));
     let about = paragraph("Your coding sessions become linked notes in an Obsidian vault, and past mistakes come back before you repeat them.", "lead");
-    about.set_max_width_chars(56);
     about.set_margin_bottom(18);
     page.append(&about);
 
@@ -68,5 +67,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             }
         });
     });
-    page.upcast()
+    let centred = clamp(&page, 560);
+    centred.set_valign(gtk::Align::Center);
+    centred.upcast()
 }

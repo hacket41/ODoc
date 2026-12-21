@@ -169,6 +169,8 @@ fn sidebar(app: &Rc<App>) -> gtk::Widget {
 
 fn top_bar(app: &Rc<App>) -> gtk::Widget {
     let bar = row(10);
+    let model = row(10);
+    model.set_visible(false);
     bar.add_css_class("topbar");
 
     let dot = gtk::Box::builder().css_classes(["dot"]).valign(gtk::Align::Center).build();
@@ -208,7 +210,15 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
     retry.set_visible(false);
 
     for w in [dot.upcast_ref::<gtk::Widget>(), status.upcast_ref(), picker.upcast_ref(), retry.upcast_ref()] {
-        bar.append(w);
+        model.append(w);
+    }
+    bar.append(&model);
+    {
+        // On the Welcome page nobody has chosen a model yet.
+        let model = model.clone();
+        app.pages.connect_visible_child_name_notify(move |pages| {
+            model.set_visible(pages.visible_child_name().is_some_and(|p| p != "welcome"));
+        });
     }
     bar.append(&space);
     bar.append(&working);
