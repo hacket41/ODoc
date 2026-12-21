@@ -211,6 +211,15 @@ fn parse_draft(reply: &str) -> anyhow::Result<SessionDraft> {
     serde_json::from_str(json).context("the model returned an incomplete document. Try again, or use a larger model")
 }
 
+/// Models copy the date from the titles of older summaries.
+fn undated(title: &str) -> &str {
+    let mut title = title.trim();
+    while title.get(..10).is_some_and(|d| d.char_indices().all(|(i, c)| if matches!(i, 4 | 7) { c == '-' } else { c.is_ascii_digit() })) {
+        title = title[10..].trim_start_matches([' ', ':', '-']);
+    }
+    title
+}
+
 fn assemble(draft: SessionDraft, vault: &[Note]) -> Vec<Documented> {
     let mut fresh: Vec<(Note, Vec<String>)> = vec![];
     let mut add = |kind, title: &str, body: String, tags: &[String], related: Vec<String>| {
@@ -260,7 +269,7 @@ fn assemble(draft: SessionDraft, vault: &[Note]) -> Vec<Documented> {
     }
     let s = draft.summary;
     let body = if s.body.trim().is_empty() { s.title.clone() } else { s.body };
-    add(NoteKind::Summary, &format!("{} {}", today(), s.title), demote(&body), &s.tags, s.related);
+    add(NoteKind::Summary, &format!("{} {}", today(), undated(&s.title)), demote(&body), &s.tags, s.related);
 
     let mut result: Vec<Documented> = vec![];
     for (note, _) in &fresh {
@@ -348,6 +357,14 @@ mod tests {
     const REPLY: &str = r#"<think>{hm}</think>{"patterns":[{"title":"Guard scoping","body":"Use a block.","tags":["rust"],"related":["Invented note"]}],
       "errors":[{"title":"mutex held across await","what_went_wrong":"Deadlock","cause":"c","fix":"f","prevention":"p","tags":["rust"],"related":["Guard scoping"]}],
       "lessons":[],"summary":{"title":"Fixed deadlock","body":"Done.","tags":[],"related":[]}}"#;
+
+    #[test]
+    fn summaries_are_dated_once() {
+        assert_eq!(undated("2026-12-21 2026-12-20: Fixed a hang"), "Fixed a hang");
+        assert_eq!(undated("Fixed 2026-12-21"), "Fixed 2026-12-21");
+        assert_eq!(undated("2026-12-21"), "");
+        assert_eq!(undated("日本語のタイトル"), "日本語のタイトル");
+    }
 
     #[test]
     fn repeats_are_merged_and_links_resolve() {
