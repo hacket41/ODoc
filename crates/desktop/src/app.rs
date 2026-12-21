@@ -1,11 +1,13 @@
 //! State shared by all pages, and the bridge to the async engine.
 
-use crate::config::AppConfig;
+use crate::config::{load_keys, AppConfig};
 use agent_core::agent::{Agent, Documented};
 use agent_core::note::Note;
 use agent_core::ports::{LlmClient, NoteStore};
 use gtk::prelude::*;
 use gtk::{gio, glib};
+use llm_hosted::client::HostedClient;
+use llm_hosted::provider::{self, Provider};
 use llm_ollama::client::{OllamaClient, DEFAULT_URL};
 use obsidian_store::vault::VaultStore;
 use std::cell::{Cell, RefCell};
@@ -52,13 +54,14 @@ pub struct App {
     pub toasts: gtk::Revealer,
     pub config: RefCell<AppConfig>,
     pub notes: RefCell<Vec<Note>>,
-    /// Models Ollama offers, or why it can't be reached.
+    /// Models the provider offers, or why it can't be reached.
     pub models: RefCell<Result<Vec<String>, String>>,
     /// Note the library shows.
     pub selected: RefCell<Option<String>>,
     listeners: RefCell<Vec<Listener>>,
     job: RefCell<Option<AbortHandle>>,
     toast_count: Cell<u32>,
+    lookup: Cell<u32>,
 }
 
 impl App {
@@ -87,6 +90,7 @@ impl App {
             listeners: RefCell::default(),
             job: RefCell::default(),
             toast_count: Cell::new(0),
+            lookup: Cell::new(0),
         })
     }
 
@@ -137,19 +141,53 @@ impl App {
         self.config.borrow().ollama_url.clone().unwrap_or_else(|| DEFAULT_URL.into())
     }
 
+    /// The hosted provider in use, or none for Ollama.
+    pub fn provider(&self) -> Option<&'static Provider> {
+        self.config.borrow().provider.as_deref().and_then(provider::find)
+    }
+
+    pub fn provider_name(&self) -> &'static str {
+        self.provider().map_or("Ollama", |p| p.name)
+    }
+
+    /// The saved key, or else the one in the environment.
+    pub fn api_key(&self, provider: &Provider) -> String {
+        load_keys().remove(provider.id).or_else(|| std::env::var(provider.key_env).ok()).unwrap_or_default()
+    }
+
+    fn client(&self) -> anyhow::Result<Arc<dyn LlmClient>> {
+        let Some(provider) = self.provider() else { return Ok(Arc::new(OllamaClient::new(self.ollama_url()))) };
+        let url = self.config.borrow().custom_url.clone().unwrap_or_default();
+        Ok(Arc::new(HostedClient::new(provider, &url, &self.api_key(provider))?))
+    }
+
+    pub fn model(&self) -> Option<String> {
+        let config = self.config.borrow();
+        match &config.provider {
+            Some(id) => config.hosted_models.get(id).cloned(),
+            None => config.model.clone(),
+        }
+    }
+
+    pub fn set_model(&self, model: Option<String>) {
+        self.update_config(|c| match (c.provider.clone(), model) {
+            (None, model) => c.model = model,
+            (Some(id), Some(model)) => drop(c.hosted_models.insert(id, model)),
+            (Some(id), None) => drop(c.hosted_models.remove(&id)),
+        });
+    }
+
     /// The agent for the current settings, or what is missing to have one.
     pub fn agent(&self) -> anyhow::Result<Agent> {
         let vault = self.vault().ok_or_else(|| anyhow::anyhow!("Choose a vault folder first"))?;
         if let Err(e) = &*self.models.borrow() {
             anyhow::bail!("{e}");
         }
-        let model = self
-            .config
-            .borrow()
-            .model
-            .clone()
-            .ok_or_else(|| anyhow::anyhow!("Ollama has no models yet. Get one with: ollama pull qwen3:8b"))?;
-        Ok(Agent::new(Arc::new(OllamaClient::new(self.ollama_url())), Arc::new(VaultStore::new(vault)), model))
+        let model = self.model().ok_or_else(|| match self.provider() {
+            None => anyhow::anyhow!("Ollama has no models yet. Get one with: ollama pull qwen3:4b"),
+            Some(p) => anyhow::anyhow!("{} offers no models with this key", p.name),
+        })?;
+        Ok(Agent::new(self.client()?, Arc::new(VaultStore::new(vault)), model))
     }
 
     /// Sets up the folder as a vault and switches to it.
@@ -179,13 +217,23 @@ impl App {
     }
 
     pub async fn refresh_models(self: &Rc<Self>) {
-        let client = OllamaClient::new(self.ollama_url());
-        let found = finish(spawn(async move { client.list_models().await })).await.map_err(|e| e.to_string());
+        let count = self.lookup.get().wrapping_add(1);
+        self.lookup.set(count);
+        let found = match self.client() {
+            Ok(client) => finish(spawn(async move { client.list_models().await })).await,
+            Err(e) => Err(e),
+        };
+        if self.lookup.get() != count {
+            // The provider was changed meanwhile, and a newer lookup is running.
+            return;
+        }
+        let found = found.map_err(|e| e.to_string());
         if let Ok(models) = &found {
-            let current = self.config.borrow().model.clone();
-            if !current.is_some_and(|m| models.contains(&m)) {
-                let first = models.first().cloned();
-                self.update_config(|c| c.model = first);
+            if !self.model().is_some_and(|m| models.contains(&m)) {
+                self.set_model(match self.provider() {
+                    Some(p) => p.first_model(models),
+                    None => models.first().cloned(),
+                });
             }
         }
         *self.models.borrow_mut() = found;

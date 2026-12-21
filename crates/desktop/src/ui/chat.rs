@@ -3,6 +3,7 @@ use super::{focus_when_shown, markdown};
 use crate::app::{later, App, Event};
 use agent_core::memory::WorkingMemory;
 use agent_core::note::Note;
+use agent_core::plain::plain;
 use agent_core::ports::Role;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -160,7 +161,7 @@ impl Chat {
                     while let Some(piece) = rx.recv().await {
                         text.push_str(&piece);
                         live.remove_css_class("muted");
-                        live.set_label(&text);
+                        live.set_label(&plain(&text));
                         chat.scroll_down();
                     }
                 });
@@ -168,6 +169,7 @@ impl Chat {
             let result = chat.app.run_job(async move { agent.chat(&turns, &remembered, tx).await }).await;
             match result {
                 Ok(reply) => {
+                    let reply = plain(&reply);
                     answer.remove(&live);
                     answer.append(&markdown::render(&chat.app, &reply));
                     chat.memory.borrow_mut().push(Role::Assistant, reply);

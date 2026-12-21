@@ -144,7 +144,7 @@ impl Library {
             name.set_hexpand(true);
             line.append(&name);
             if note.occurrences > 1 {
-                line.append(&label(&format!("{}×", note.occurrences), "muted"));
+                line.append(&label(&format!("{} times", note.occurrences), "muted"));
             }
             let item = gtk::ListBoxRow::builder().child(&line).build();
             self.list.append(&item);

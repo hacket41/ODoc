@@ -16,13 +16,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use widgets::{column, label, row};
 
-const PAGES: [(&str, &str, &str); 6] = [
-    ("chat", "Chat", "user-available-symbolic"),
-    ("document", "Document", "document-edit-symbolic"),
-    ("library", "Library", "view-list-symbolic"),
-    ("mindmap", "Mind map", "network-workgroup-symbolic"),
-    ("training", "Training", "document-open-recent-symbolic"),
-    ("settings", "Settings", "emblem-system-symbolic"),
+const PAGES: [(&str, &str); 6] = [
+    ("chat", "Chat"),
+    ("document", "Document"),
+    ("library", "Library"),
+    ("mindmap", "Mind map"),
+    ("training", "Training"),
+    ("settings", "Settings"),
 ];
 
 pub fn build(gtk_app: &gtk::Application) {
@@ -34,8 +34,8 @@ pub fn build(gtk_app: &gtk::Application) {
         .build();
     let app = App::new(window.clone());
 
-    let provider = theme::install();
-    theme::apply(&provider, app.config.borrow().is_light());
+    let theme = theme::Theme::install();
+    theme.apply(app.config.borrow().is_light());
 
     let backdrop = gtk::DrawingArea::new();
     {
@@ -48,7 +48,7 @@ pub fn build(gtk_app: &gtk::Application) {
         let backdrop = backdrop.clone();
         app.listen(move |app, event| {
             if event == Event::Theme {
-                theme::apply(&provider, app.config.borrow().is_light());
+                theme.apply(app.config.borrow().is_light());
                 backdrop.queue_draw();
             }
         });
@@ -125,16 +125,13 @@ fn sidebar(app: &Rc<App>) -> gtk::Widget {
 
     let mut first: Option<gtk::ToggleButton> = None;
     let mut buttons = vec![];
-    for (name, title, icon) in PAGES {
+    for (name, title) in PAGES {
         if name == "settings" {
             let space = row(0);
             space.set_vexpand(true);
             side.append(&space);
         }
-        let content = row(12);
-        content.append(&gtk::Image::from_icon_name(icon));
-        content.append(&label(title, "nav-label"));
-        let button = gtk::ToggleButton::builder().child(&content).css_classes(["nav"]).build();
+        let button = gtk::ToggleButton::builder().child(&label(title, "nav-label")).css_classes(["nav"]).build();
         match &first {
             Some(f) => button.set_group(Some(f)),
             None => first = Some(button.clone()),
@@ -164,9 +161,14 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
     bar.add_css_class("topbar");
 
     let dot = gtk::Box::builder().css_classes(["dot"]).valign(gtk::Align::Center).build();
-    let status = label("Looking for Ollama", "muted");
+    let status = label("Looking for models", "muted");
     status.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let picker = gtk::DropDown::from_strings(&[]);
+    let picker = gtk::DropDown::new(
+        Some(gtk::StringList::new(&[])),
+        // Names the text to search in; hosted services can list hundreds.
+        Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")),
+    );
+    picker.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
     picker.set_tooltip_text(Some("Model"));
     picker.set_visible(false);
     let space = row(0);
@@ -184,7 +186,7 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
         stop.connect_clicked(move |_| app.stop());
     }
 
-    let retry = widgets::icon_button("view-refresh-symbolic", "Check Ollama again");
+    let retry = widgets::small_button("Reconnect", "Look for models again");
     {
         let app = app.clone();
         retry.connect_clicked(move |_| {
@@ -192,7 +194,8 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
             later(async move { app.refresh_models().await });
         });
     }
-    let theme = widgets::icon_button("weather-clear-night-symbolic", "Switch between light and dark");
+    let mode = |light: bool| if light { "Dark mode" } else { "Light mode" };
+    let theme = widgets::small_button(mode(app.config.borrow().is_light()), "Switch between light and dark");
     {
         let app = app.clone();
         theme.connect_clicked(move |_| {
@@ -219,24 +222,33 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
                 return;
             }
             if let Some(item) = p.selected_item().and_downcast::<gtk::StringObject>() {
-                app.update_config(|c| c.model = Some(item.string().to_string()));
+                app.set_model(Some(item.string().to_string()));
             }
         });
     }
+    let switch = theme.clone();
     app.listen(move |app, event| match event {
+        Event::Theme => switch.set_label(mode(app.config.borrow().is_light())),
         Event::Models => {
             let models = app.models.borrow();
             let names: Vec<&str> = models.iter().flatten().map(String::as_str).collect();
             filling.set(true);
             picker.set_model(Some(&gtk::StringList::new(&names)));
-            let current = app.config.borrow().model.clone();
+            let current = app.model();
+            picker.set_enable_search(names.len() > 12);
             if let Some(i) = names.iter().position(|n| Some(*n) == current.as_deref()) {
                 picker.set_selected(i as u32);
             }
             filling.set(false);
             picker.set_visible(!names.is_empty());
             status.set_visible(names.is_empty());
-            status.set_label(if models.is_ok() { "Ollama has no models yet" } else { "Ollama is not running" });
+            let name = app.provider_name();
+            status.set_label(&match (models.is_ok(), app.provider()) {
+                (true, _) => format!("{name} has no models"),
+                (false, None) => "Ollama is not running".into(),
+                (false, Some(_)) => format!("{name} is not connected"),
+            });
+            picker.set_tooltip_text(Some(&format!("Model, from {name}")));
             status.set_tooltip_text(models.as_ref().err().map(String::as_str));
             dot.set_css_classes(if names.is_empty() { &["dot"] } else { &["dot", "on"] });
         }

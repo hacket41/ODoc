@@ -41,7 +41,7 @@ pub fn render(app: &Rc<App>, text: &str) -> gtk::Box {
             flush(app, &out, &mut prose);
             let r = row(10);
             r.set_margin_start(((line.len() - trimmed.len()) * 8).min(64) as i32);
-            r.append(&gtk::Label::builder().label("•").valign(gtk::Align::Start).css_classes(["muted"]).build());
+            r.append(&gtk::Box::builder().valign(gtk::Align::Start).css_classes(["bullet"]).build());
             r.append(&rich_label(app, item));
             out.append(&r);
         } else if trimmed.is_empty() {

@@ -29,14 +29,11 @@ pub fn button(text: &str, class: &str) -> gtk::Button {
     gtk::Button::builder().label(text).css_classes([class]).valign(gtk::Align::Center).build()
 }
 
-pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
-    let b = gtk::Button::builder()
-        .icon_name(icon)
-        .tooltip_text(name)
-        .css_classes(["icon"])
-        .valign(gtk::Align::Center)
-        .build();
-    b.update_property(&[gtk::accessible::Property::Label(name)]);
+/// A small button. Text rather than an icon: icon themes draw their own pictures.
+pub fn small_button(text: &str, about: &str) -> gtk::Button {
+    let b = button(text, "quiet");
+    b.add_css_class("small-action");
+    b.set_tooltip_text(Some(about));
     b
 }
 

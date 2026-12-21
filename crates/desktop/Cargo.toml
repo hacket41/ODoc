@@ -6,6 +6,7 @@ edition = "2021"
 [dependencies]
 agent_core = { path = "../agent_core" }
 llm-ollama = { path = "../llm-ollama" }
+llm-hosted = { path = "../llm-hosted" }
 obsidian-store = { path = "../obsidian-store" }
 tools = { path = "../tools" }
 

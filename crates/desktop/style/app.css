@@ -12,7 +12,7 @@ window {
   border-radius: 22px;
   border: 1px solid alpha(@line, 0.8);
   background-color: @shell;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 18px 50px @shade;
 }
 
 /* Type */
@@ -26,7 +26,7 @@ window {
 .h3 { font-size: 15px; font-weight: 700; }
 .lead { font-size: 16px; color: @muted; }
 .muted { color: @muted; font-size: 13px; }
-.error { color: mix(#e0654a, @text, 0.25); }
+.error { color: mix(@coding-error, @text, 0.2); }
 .item-title { font-weight: 600; }
 label link, link { color: @accent; }
 label selection, text selection, entry selection { background-color: alpha(@accent, 0.4); color: @text; }
@@ -38,7 +38,7 @@ label selection, text selection, entry selection { background-color: alpha(@acce
   background-color: alpha(@bg, 0.45);
   border-right: 1px solid alpha(@line, 0.6);
 }
-button { box-shadow: none; text-shadow: none; outline-offset: 2px; transition: background-color 140ms ease-out, color 140ms ease-out; }
+button { background-image: none; box-shadow: none; text-shadow: none; outline-offset: 2px; transition: background-color 140ms ease-out, color 140ms ease-out; }
 button:focus-visible, entry:focus-within, .field:focus-within { outline: 2px solid @accent; }
 .nav {
   background: none;
@@ -51,11 +51,12 @@ button:focus-visible, entry:focus-within, .field:focus-within { outline: 2px sol
 .nav .nav-label { font-weight: 600; }
 .nav:hover { background-color: alpha(@raised, 0.7); color: @text; }
 .nav:checked { background: alpha(@accent, 0.16); color: @text; }
-.nav:checked image { color: @accent; }
+.sidebar .nav:checked { box-shadow: inset 3px 0 0 @accent; }
+.bullet { min-width: 5px; min-height: 5px; border-radius: 5px; margin-top: 8px; background-color: @muted; }
 
 .topbar { padding: 12px 16px 4px 28px; min-height: 40px; }
-.dot { min-width: 9px; min-height: 9px; border-radius: 9px; background-color: #d9694f; }
-.dot.on { background-color: #94a86b; }
+.dot { min-width: 9px; min-height: 9px; border-radius: 9px; background-color: @coding-error; }
+.dot.on { background-color: @coding-pattern; }
 dropdown > button { background: none; border: none; color: @text; font-weight: 600; border-radius: 10px; }
 dropdown > button:hover { background-color: @raised; }
 popover > contents { background-color: @surface; color: @text; border: 1px solid @line; border-radius: 14px; }
@@ -70,9 +71,9 @@ windowcontrols button { color: @muted; }
 .secondary, .choice { background: @raised; color: @text; }
 .secondary:hover, .choice:hover { background: mix(@raised, @accent, 0.2); }
 .choice:checked { background: @accent; color: @on_accent; }
-.quiet, .icon { background: none; border: none; color: @muted; }
-.quiet:hover, .icon:hover { background-color: @raised; color: @text; }
-.icon { border-radius: 10px; min-width: 34px; min-height: 34px; padding: 0; }
+.quiet { background: none; border: none; color: @muted; }
+.quiet:hover { background-color: @raised; color: @text; }
+.small-action { padding: 6px 12px; }
 button:disabled { opacity: 0.45; }
 
 .chip { background: @surface; border: 1px solid @line; border-radius: 20px; padding: 5px 12px; color: @text; }
@@ -82,10 +83,10 @@ button:disabled { opacity: 0.45; }
 
 /* Category marks */
 .swatch { min-width: 9px; min-height: 9px; border-radius: 3px; }
-.swatch.coding-pattern { background-color: #94a86b; }
-.swatch.coding-error { background-color: #d9694f; }
-.swatch.thing-learned { background-color: #e3b04b; }
-.swatch.final-summary { background-color: #8fa9a3; }
+.swatch.coding-pattern { background-color: @coding-pattern; }
+.swatch.coding-error { background-color: @coding-error; }
+.swatch.thing-learned { background-color: @thing-learned; }
+.swatch.final-summary { background-color: @final-summary; }
 
 /* Fields */
 entry, .field {
@@ -119,10 +120,23 @@ textview, textview text { background: none; color: @text; caret-color: @accent; 
 .notes row:selected { background: alpha(@accent, 0.16); color: @text; }
 
 levelbar trough { background-color: @raised; border-radius: 6px; min-height: 8px; border: none; padding: 0; }
-levelbar block.filled { background-color: #d9694f; border-radius: 6px; min-height: 8px; border: none; }
+levelbar block.filled { background-color: @coding-error; border-radius: 6px; min-height: 8px; border: none; }
 levelbar block.empty { background: none; border: none; }
 
 .map-bar { margin: 14px 24px 20px 28px; }
 .toast { background-color: @text; color: @bg; border-radius: 14px; padding: 12px 20px; font-weight: 600; }
 scrollbar, scrollbar trough { background: none; border: none; }
 scrollbar slider { background-color: alpha(@muted, 0.5); }
+
+/* Parts that desktop themes like to colour themselves. */
+dropdown > button label, dropdown > button arrow { color: @text; }
+popover listview, popover listview > row { background: none; color: @text; }
+popover listview > row { border-radius: 8px; padding: 6px 10px; }
+popover listview > row label { color: @text; }
+popover listview > row:hover, popover listview > row:selected { background-color: alpha(@accent, 0.16); }
+entry > text > placeholder { color: @muted; opacity: 1; }
+entry image { color: @muted; }
+windowcontrols button, windowcontrols button image { background: none; color: @muted; box-shadow: none; }
+windowcontrols button:hover image { background-color: @raised; color: @text; }
+.card, .item, .question, .code-block { color: @text; }
+.card dropdown > button { background-color: @raised; padding: 6px 12px; }
