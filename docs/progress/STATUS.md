@@ -4,7 +4,7 @@ Updated 2026-12-24, branch `dev/documenting-agent` (not merged or pushed).
 
 ## Works
 Documenting, recall, vault and canvas, git capture, coding sessions (`odoc start`
-and `stop`, and on the Document page), the desktop app, the `odoc` command line,
+and `stop`, and on the Document page), the desktop app, the `odoc` command line (opens with ODoc lettering),
 local and hosted models, dataset export. History is in
 [`docs/milestones`](../milestones/README.md).
 

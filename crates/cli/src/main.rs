@@ -1,5 +1,6 @@
 //! `odoc`: ODoc in the terminal.
 
+mod banner;
 mod answer;
 mod commands;
 mod editor;

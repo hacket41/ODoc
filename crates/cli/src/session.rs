@@ -5,7 +5,8 @@ use crate::commands::{self, save};
 use crate::editor::{self, Mark, Shared};
 use crate::render::Markdown;
 use crate::setup;
-use crate::style::{bold, colors, dim, kind, kind_name, red};
+use crate::banner;
+use crate::style::{bold, colors, dim, kind, kind_name, paint, red};
 use crate::Overrides;
 use agent_core::agent::Documented;
 use agent_core::memory::WorkingMemory;
@@ -408,7 +409,18 @@ impl Session {
     }
 
     fn greet(&self) {
-        println!("\n  {}  {}\n", bold("ODoc"), dim("Ask about your code. / lists commands, @ adds a file."));
+        let hint = dim("Ask about your code. / lists commands, @ adds a file.");
+        let width = crossterm::terminal::size().map_or(80, |(w, _)| usize::from(w));
+        let letters = banner::letters(width);
+        if letters.is_empty() {
+            println!("\n  {}  {hint}\n", bold("ODoc"));
+            return;
+        }
+        println!();
+        for line in letters {
+            println!("{}", paint("36", &line));
+        }
+        println!("\n  {}  {hint}\n", dim(concat!("v", env!("CARGO_PKG_VERSION"))));
     }
 
     fn update_editor(&self) {

@@ -2,7 +2,7 @@
 
 The `odoc` program. `main`: arguments. `session`: the conversation, and what
 arguments and slash commands share. `commands`: the slash commands. `editor`: the
-input line. `answer`: shows an answer while it comes in. `render`: Markdown to the
+input line. `banner`: the lettering at the start. `answer`: shows an answer while it comes in. `render`: Markdown to the
 terminal. `setup`: lists and fields.
 
 ## Rules
@@ -17,6 +17,8 @@ terminal. `setup`: lists and fields.
 - Only the terminal's sixteen colours, so it fits any theme.
 
 ## State
+- A conversation opens with large ODoc lettering in cyan, or the name in one line
+  when the terminal is narrower than 36 columns.
 - `start` and `stop`, as commands and slash commands, document a coding session.
   `stop` closes it only once notes are written.
 - Driven in a pseudo-terminal against a stand-in service: first start, questions with
