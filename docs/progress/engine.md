@@ -4,6 +4,7 @@
 providers, and the client for each. `pace`: evens out a streamed answer.
 
 ## Rules
+- A new vault is suggested at `~/ODocVault` (`suggested_vault`).
 - Change settings with `Settings::update`, which reads the file again first: the
   desktop app and the command line may both be open.
 - Never change a provider's `id`: it is stored in settings.

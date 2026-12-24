@@ -187,9 +187,12 @@ pub fn parse_path(text: &str) -> anyhow::Result<PathBuf> {
     Ok(path)
 }
 
-/// Where a new vault goes unless the user says otherwise.
+/// Folder in the home folder where a new vault goes unless the user says otherwise.
+pub const VAULT_FOLDER: &str = "ODocVault";
+
+/// Where a new vault goes unless the user says otherwise: `~/ODocVault`.
 pub fn suggested_vault() -> PathBuf {
-    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_default().join("ODoc Vault")
+    dirs::home_dir().unwrap_or_default().join(VAULT_FOLDER)
 }
 
 #[cfg(test)]
@@ -211,6 +214,13 @@ mod tests {
         assert_eq!(old.address(&old.provider()), "http://box:1");
         let hosted = read(r#"{"provider":"custom","custom_url":"https://x/v1","hosted_models":{"custom":"m"},"model":"q"}"#);
         assert_eq!((hosted.model().as_deref(), hosted.address(&hosted.provider()).as_str()), (Some("m"), "https://x/v1"));
+    }
+
+    #[test]
+    fn a_new_vault_goes_in_the_home_folder() {
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(suggested_vault(), home.join("ODocVault"));
+        assert_eq!(parse_path("~/ODocVault").unwrap(), suggested_vault());
     }
 
     #[test]

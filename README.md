@@ -73,7 +73,8 @@ Groq, OpenRouter, Anthropic, OpenAI and your own servers work too: see
 odoc-desktop
 ```
 
-On first start, choose the vault folder and paste a key. An existing vault is fine:
+On first start, choose the vault folder (`~/ODocVault` unless you pick another) and
+paste a key. Notes are plain Markdown files, one per note. An existing vault is fine:
 ODoc adds its own folders and pages and does not replace yours.
 
 - **Chat**: ask about your code. Notes that apply are shown above the answer.
