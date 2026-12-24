@@ -94,6 +94,7 @@ async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) ->
         return Ok(text);
     }
     let name = name(dir);
+    // `agent_core` files the notes under the project this heading names.
     let intro = intro.map(|i| format!("{i}\n\n")).unwrap_or_default();
     Ok(format!("# Project {name}\n\n{intro}{text}"))
 }

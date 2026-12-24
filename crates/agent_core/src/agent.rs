@@ -121,6 +121,7 @@ impl Agent {
     pub async fn document(&self, source: &str) -> anyhow::Result<Vec<Documented>> {
         anyhow::ensure!(!source.trim().is_empty(), "there is nothing to document");
         let vault = self.store.load_notes().await?;
+        let project = project_named(source);
         let source = clip(source, MAX_SOURCE_CHARS);
 
         let known = recall(&vault, &source, &NoteKind::ALL, 30);
@@ -140,7 +141,8 @@ impl Agent {
             })
             .await?;
 
-        let documented = assemble(parse_draft(&reply)?, &vault);
+        let mut documented = assemble(parse_draft(&reply)?, &vault);
+        place(&mut documented, project.as_deref());
         for entry in &documented {
             self.store.write_note(&entry.note).await?;
         }
@@ -318,6 +320,24 @@ fn assemble(draft: SessionDraft, vault: &[Note]) -> Vec<Documented> {
     result
 }
 
+/// The project that captured work is from: it starts with `# Project <name>`
+/// (see `tools::project`). Pasted text and chats have none.
+fn project_named(source: &str) -> Option<String> {
+    let first = source.lines().find(|l| !l.trim().is_empty())?;
+    let name = first.trim().strip_prefix("# Project ")?;
+    Some(crate::note::clean_title(name)).filter(|n| n != "Untitled")
+}
+
+/// Files a session's new notes under its project and its summary. A note seen
+/// again stays where it was first written.
+fn place(documented: &mut [Documented], project: Option<&str>) {
+    let summary = documented.iter().find(|d| d.note.kind == NoteKind::Summary).map(|d| d.note.title.clone());
+    for entry in documented.iter_mut().filter(|d| !d.repeated) {
+        entry.note.project = project.map(String::from);
+        entry.note.session = summary.clone();
+    }
+}
+
 /// The mistake on record that `title` names. Models reuse a title but like to
 /// add to it, as in "Mutex held across await (hang under load)".
 fn known_mistake(title: &str, vault: &[Note]) -> Option<String> {
@@ -390,6 +410,26 @@ mod tests {
 
         let summary = &out[2].note;
         assert_eq!(summary.links, ["Guard scoping", "Mutex held across await"]);
+    }
+
+    #[test]
+    fn a_session_is_filed_under_its_project_and_summary() {
+        assert_eq!(project_named("\n# Project todo-demo\n\nA coding session").as_deref(), Some("todo-demo"));
+        assert_eq!(project_named("# Project ../../etc").as_deref(), Some("etc"));
+        assert_eq!(project_named("Some pasted log\n# Project x"), None);
+
+        let mut old = Note::new(NoteKind::Error, "Mutex held across await", "## Fix\nmine");
+        old.created = "2020-01-01".into();
+        old.file = Some("app/2020-01-01 Old work/Coding Errors/Mutex held across await.md".into());
+        let mut out = assemble(parse_draft(REPLY).unwrap(), &[old.clone()]);
+        place(&mut out, Some("todo-demo"));
+        let summary = out[2].note.title.clone();
+        for entry in [&out[0], &out[2]] {
+            assert_eq!(entry.note.project.as_deref(), Some("todo-demo"));
+            assert_eq!(entry.note.session.as_deref(), Some(summary.as_str()));
+        }
+        assert!(out[1].repeated);
+        assert_eq!((&out[1].note.project, &out[1].note.file), (&None, &old.file), "a repeat stays where it is");
     }
 
     #[test]

@@ -256,6 +256,14 @@ impl Session {
             };
             println!("  {} {}  {}", kind(n.kind, &format!("{:<8}", kind_name(n.kind))), n.title, dim(&state));
         }
+        // The session's folder: the summary's, above its category folder.
+        let summary = saved.iter().find(|d| d.note.kind == NoteKind::Summary && !d.repeated);
+        if let (Some(summary), Some(vault)) = (summary, &self.settings.vault_path) {
+            let file = vault.join(obsidian_store::layout::file(&summary.note));
+            if let Some(folder) = file.parent().and_then(Path::parent) {
+                println!("  {}", dim(&format!("Saved in {}", folder.display())));
+            }
+        }
     }
 
     /// Shows what would be sent before it is: a diff can hold anything.

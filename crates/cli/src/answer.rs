@@ -1,5 +1,3 @@
-//! Shows an answer while it comes in, and stops it on Esc or Ctrl+C.
-
 use crate::render::Markdown;
 use crate::style::{colors, dim};
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};

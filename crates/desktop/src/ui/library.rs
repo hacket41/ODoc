@@ -237,7 +237,7 @@ impl Library {
         about.set_ellipsize(gtk::pango::EllipsizeMode::End);
         top.append(&about);
         let open = button("Open in Obsidian", "quiet");
-        let (app, file) = (self.app.clone(), format!("{}/{}.md", note.kind.folder(), note.title));
+        let (app, file) = (self.app.clone(), obsidian_store::layout::file(note));
         open.connect_clicked(move |_| app.open_in_obsidian(Path::new(&file)));
         top.append(&open);
         self.reader.append(&top);

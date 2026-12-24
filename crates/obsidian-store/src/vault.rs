@@ -1,10 +1,11 @@
-use crate::{canvas, index, writer};
+use crate::{canvas, index, layout, writer};
 use agent_core::note::{Note, NoteKind};
 use agent_core::ports::NoteStore;
 use agent_core::training;
 use anyhow::Context;
 use async_trait::async_trait;
 use serde_json::json;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 pub struct VaultStore {
@@ -21,16 +22,14 @@ impl VaultStore {
     }
 
     /// Makes the folder an Obsidian vault. Safe on a vault already in use:
-    /// nothing that exists is replaced.
+    /// nothing that exists is replaced. Notes in the old flat layout are moved
+    /// into the one `layout` describes.
     pub async fn init(&self) -> anyhow::Result<()> {
         anyhow::ensure!(self.dir.is_absolute(), "use a full path, such as /home/you/Vault");
         anyhow::ensure!(!self.dir.is_file(), "{} is a file, not a folder", self.dir.display());
-        for kind in NoteKind::ALL {
-            let folder = self.dir.join(kind.folder());
-            tokio::fs::create_dir_all(&folder)
-                .await
-                .with_context(|| format!("can't create {}", folder.display()))?;
-        }
+        tokio::fs::create_dir_all(&self.dir)
+            .await
+            .with_context(|| format!("can't create {}", self.dir.display()))?;
 
         let settings = self.dir.join(".obsidian");
         if !settings.exists() {
@@ -45,7 +44,46 @@ impl VaultStore {
             writer::write_file(&settings.join("app.json"), "{}\n").await?;
             writer::write_file(&settings.join("graph.json"), &serde_json::to_string_pretty(&graph)?).await?;
         }
+        self.move_flat_notes().await?;
         self.refresh_index().await
+    }
+
+    /// Moves notes from `<category>/<title>.md`, where earlier versions kept
+    /// them, to their project and session folders. Only the place changes,
+    /// never the text, and nothing that is already there is replaced. A note
+    /// goes with the summary it links to; one without goes by its date.
+    async fn move_flat_notes(&self) -> anyhow::Result<usize> {
+        let notes = self.load_notes().await?;
+        let flat = |n: &Note| n.file.as_deref() == Some(&format!("{}/{}.md", n.kind.folder(), n.title));
+        let summaries: HashSet<&str> =
+            notes.iter().filter(|n| n.kind == NoteKind::Summary).map(|n| n.title.as_str()).collect();
+        let mut moved = 0;
+        for note in notes.iter().filter(|n| flat(n)) {
+            let mut placed = Note { file: None, ..note.clone() };
+            if placed.session.is_none() {
+                placed.session = match note.kind {
+                    NoteKind::Summary => Some(note.title.clone()),
+                    _ => note.links.iter().find(|l| summaries.contains(l.as_str())).cloned(),
+                };
+            }
+            let from = self.dir.join(note.file.as_deref().unwrap_or_default());
+            let to = writer::note_path(&self.dir, &placed);
+            if to.exists() {
+                continue;
+            }
+            if let Some(parent) = to.parent() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+            tokio::fs::rename(&from, &to)
+                .await
+                .with_context(|| format!("can't move {} to {}", from.display(), to.display()))?;
+            moved += 1;
+        }
+        for kind in NoteKind::ALL {
+            // Only goes when empty, so anything else in it stays.
+            let _ = tokio::fs::remove_dir(self.dir.join(kind.folder())).await;
+        }
+        Ok(moved)
     }
 
     /// Writes the fine-tuning dataset and returns where it is and how many
@@ -62,19 +100,15 @@ impl VaultStore {
 impl NoteStore for VaultStore {
     async fn load_notes(&self) -> anyhow::Result<Vec<Note>> {
         let mut notes = vec![];
-        for kind in NoteKind::ALL {
-            let Ok(mut entries) = tokio::fs::read_dir(self.dir.join(kind.folder())).await else { continue };
-            while let Some(entry) = entries.next_entry().await? {
-                let path = entry.path();
-                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
-                if path.extension().is_none_or(|e| e != "md") || stem.starts_with('.') {
-                    continue;
-                }
-                let text = tokio::fs::read_to_string(&path)
-                    .await
-                    .with_context(|| format!("can't read {}", path.display()))?;
-                notes.push(Note::from_markdown(stem, kind, &text));
-            }
+        for (path, kind) in layout::note_files(&self.dir).await? {
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+            let text = tokio::fs::read_to_string(&path)
+                .await
+                .with_context(|| format!("can't read {}", path.display()))?;
+            let mut note = Note::from_markdown(stem, kind, &text);
+            let relative = path.strip_prefix(&self.dir).unwrap_or(&path);
+            note.file = Some(relative.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("/"));
+            notes.push(note);
         }
         notes.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| a.title.cmp(&b.title)));
         Ok(notes)
@@ -119,13 +153,60 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let store = VaultStore::new(tmp.path());
         store.init().await.unwrap();
-        let note = Note::new(NoteKind::Error, "Off by one", "## Fix\nUse ..=");
+        let mut note = Note::new(NoteKind::Error, "Off by one", "## Fix\nUse ..=");
+        note.project = Some("todo-demo".into());
+        note.session = Some("2026-12-24 Fixed the todo list".into());
         store.write_note(&note).await.unwrap();
         store.refresh_index().await.unwrap();
-        assert_eq!(store.load_notes().await.unwrap(), [note]);
+
+        let file = "todo-demo/2026-12-24 Fixed the todo list/Coding Errors/Off by one.md";
+        assert!(tmp.path().join(file).is_file());
+        let loaded = store.load_notes().await.unwrap();
+        assert_eq!(loaded, [Note { file: Some(file.into()), ..note }]);
         let index = std::fs::read_to_string(tmp.path().join("Coding Errors.md")).unwrap();
         assert!(index.contains("- [[Off by one]]"));
+        let canvas = std::fs::read_to_string(tmp.path().join(canvas::FILE)).unwrap();
+        assert!(canvas.contains(file));
         assert_eq!(store.export_training().await.unwrap().1, 1);
+
+        // A note seen again is written where it already is.
+        let mut again = loaded[0].clone();
+        again.occurrences = 2;
+        store.write_note(&again).await.unwrap();
+        assert_eq!(store.load_notes().await.unwrap(), [again]);
+    }
+
+    #[tokio::test]
+    async fn notes_in_the_old_flat_layout_are_moved_as_they_are() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let write = |path: &str, text: &str| {
+            std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(path), text).unwrap();
+        };
+        let summary = "---\ntype: final-summary\nproject: todo-demo\ncreated: 2026-12-24\n---\n\nFixed it.\n";
+        let error = "---\ntype: coding-error\ncreated: 2026-12-24\n---\n\nMy own words.\n\n## Related\n\n- [[2026-12-24 Fixed it]]\n";
+        write("Final Summaries/2026-12-24 Fixed it.md", summary);
+        write("Coding Errors/Off by one.md", error);
+        write("Things Learned/Alone.md", "---\ncreated: 2026-11-02\n---\n\nText\n");
+        let kept = "---\ncreated: 2026-12-24\n---\n\nold\n";
+        write("Coding Patterns/Kept.md", kept);
+        write("General/2026-12-24/Coding Patterns/Kept.md", "already there");
+        write("Training/Coding Errors/Not a note.md", "x");
+
+        let store = VaultStore::new(dir);
+        store.init().await.unwrap();
+        let read = |path: &str| std::fs::read_to_string(dir.join(path)).unwrap();
+        assert_eq!(read("todo-demo/2026-12-24 Fixed it/Final Summaries/2026-12-24 Fixed it.md"), summary);
+        assert_eq!(read("General/2026-12-24 Fixed it/Coding Errors/Off by one.md"), error);
+        assert_eq!(read("General/2026-11-02/Things Learned/Alone.md"), "---\ncreated: 2026-11-02\n---\n\nText\n");
+        assert_eq!(read("Coding Patterns/Kept.md"), kept, "nothing is replaced");
+        assert_eq!(read("General/2026-12-24/Coding Patterns/Kept.md"), "already there");
+        assert!(!dir.join("Coding Errors").exists() && dir.join("Coding Patterns").exists());
+
+        let notes = store.load_notes().await.unwrap();
+        assert_eq!(notes.len(), 5, "{notes:?}");
+        assert!(notes.iter().all(|n| !n.title.contains("Not a note")));
     }
 
     #[tokio::test]

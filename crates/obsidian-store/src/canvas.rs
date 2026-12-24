@@ -1,6 +1,7 @@
 //! Writes the mind map as an Obsidian canvas (JSON Canvas 1.0).
 
 use crate::index::HOME;
+use crate::layout;
 use crate::writer::write_file;
 use agent_core::note::{Note, NoteKind};
 use anyhow::Context;
@@ -44,7 +45,7 @@ fn build(notes: &[Note], old: &Value) -> Value {
         wanted.push((hub(kind), format!("{}.md", kind.folder()), Some(kind)));
     }
     for n in notes {
-        wanted.push((id(n), format!("{}/{}.md", n.kind.folder(), n.title), Some(n.kind)));
+        wanted.push((id(n), layout::file(n), Some(n.kind)));
     }
 
     let current: HashSet<&str> = wanted.iter().map(|(id, ..)| id.as_str()).collect();

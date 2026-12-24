@@ -8,6 +8,8 @@
 - Note sections use `## `; headings from the model are demoted to `### `.
 - `schema()` must keep `additionalProperties: false`; hosted services refuse it otherwise.
 - In `memory_block` the heading is the title alone: models copy the whole line.
+- `document` takes the project from the `# Project <name>` heading of captured work;
+  `place` gives a session's new notes that project and the summary's title.
 
 ## State
 - Tried `qwen3:4b` on a CPU with one sample session, about 50 s per run. It holds
