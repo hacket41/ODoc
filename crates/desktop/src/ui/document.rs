@@ -74,7 +74,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             let (app, input, loaded, running, button) =
                 (app.clone(), input.clone(), loaded.clone(), running.clone(), button.clone());
             button.set_sensitive(false);
-            let name = project.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = tools::project::name(&project);
             later(async move {
                 if !running.get() {
                     match finish(spawn(async move { tools::project::start(&project).await })).await {

@@ -34,10 +34,6 @@ fn interactive() -> bool {
     io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 
-fn project_name(folder: &Path) -> String {
-    folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
-}
-
 fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
@@ -274,7 +270,7 @@ impl Session {
     /// Asks first in a terminal. True when notes were written.
     async fn send_work(&mut self, folder: &Path, text: String) -> anyhow::Result<bool> {
         if interactive() {
-            let name = folder.file_name().unwrap_or_default().to_string_lossy();
+            let name = tools::project::name(folder);
             let title = format!("Send {} of work on {name} to {}?", count(text.lines().count(), "line"), self.settings.provider().name);
             loop {
                 match setup::choose(&title, vec!["Yes".into(), "Read it first".into(), "No".into()], 0)? {
@@ -289,7 +285,7 @@ impl Session {
 
     /// Begins a coding session in a git project; [`Session::stop`] documents it.
     pub async fn start(&mut self, folder: &Path) -> anyhow::Result<()> {
-        let name = project_name(folder);
+        let name = tools::project::name(folder);
         if let Some(session) = tools::project::running(folder).await? {
             let age = tools::project::duration(session.age());
             println!("  A session on {} has been running for {age}. {}", bold(&name), dim("Stop it to document it."));
@@ -304,7 +300,7 @@ impl Session {
     /// Documents the work since the session began, and closes it once notes
     /// are written. `show` prints the material and sends nothing.
     pub async fn stop(&mut self, folder: &Path, show: bool) -> anyhow::Result<()> {
-        let name = project_name(folder);
+        let name = tools::project::name(folder);
         let session = tools::project::running(folder)
             .await?
             .with_context(|| format!("no session is running on {name}. Begin one with odoc start, or /start"))?;

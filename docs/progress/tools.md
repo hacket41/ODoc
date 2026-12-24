@@ -7,6 +7,7 @@ session, `files` the files named with an @ in a question.
 - Both leave out `.env*`, `*.pem` and `*.key`; `files` also follows links to check.
 - A session is the file `odoc-session` in the git folder (`git rev-parse --git-path`):
   the start time and HEAD. It goes by the time when that commit is gone.
+- Name a project with `project::name`, which works from the full path, so `.` works too.
 
 ## State
 Done and tested. If chat gets tool calls, they belong here.

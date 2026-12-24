@@ -93,9 +93,15 @@ async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) ->
     if text.is_empty() {
         return Ok(text);
     }
-    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    let name = name(dir);
     let intro = intro.map(|i| format!("{i}\n\n")).unwrap_or_default();
     Ok(format!("# Project {name}\n\n{intro}{text}"))
+}
+
+/// The project's folder name, from its full path, so `.` and `src/..` name it too.
+pub fn name(dir: &Path) -> String {
+    let full = std::fs::canonicalize(dir).or_else(|_| std::path::absolute(dir)).unwrap_or_else(|_| dir.to_path_buf());
+    full.file_name().unwrap_or(full.as_os_str()).to_string_lossy().into_owned()
 }
 
 /// A coding session: begun with [`start`], documented and closed with [`end`].
@@ -191,6 +197,21 @@ mod tests {
     async fn run(dir: &Path, args: &[&str]) {
         let id = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
         git(dir, &[&id, args].concat()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_project_is_named_after_its_folder_however_it_is_given() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("todo-demo");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        assert_eq!(name(&dir), "todo-demo");
+        assert_eq!(name(&dir.join("src/..")), "todo-demo");
+        assert_eq!(name(&dir.join(".")), "todo-demo");
+
+        run(&dir, &["init", "-q"]).await;
+        std::fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
+        let text = capture(&dir.join(".")).await.unwrap();
+        assert!(text.starts_with("# Project todo-demo\n"), "{text}");
     }
 
     #[tokio::test]

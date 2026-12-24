@@ -5,7 +5,8 @@ Updated 2026-12-24, branch `dev/documenting-agent` (not merged or pushed).
 ## Works
 Documenting, recall, vault and canvas, git capture, coding sessions (`odoc start`
 and `stop`, and on the Document page), the desktop app, the `odoc` command line (opens with ODoc lettering),
-local and hosted models, dataset export. New vaults go in `~/ODocVault` by default. History is in
+local and hosted models, dataset export. New vaults go in `~/ODocVault` by default. `odoc start .` names the
+project after its folder. History is in
 [`docs/milestones`](../milestones/README.md).
 
 ## Continue here
