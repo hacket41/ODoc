@@ -20,6 +20,9 @@ one file per page, `ui/mindmap/` with `layout` (motion) and `canvas` (drawing).
 - Text buttons, no icons: icon themes swap the pictures.
 
 ## State
+- Document has "Start session" and "Stop session", on the project from Settings. Stop
+  fills the field; the session closes when that is documented. Built, not tried on a
+  display.
 - Checked in pictures under Broadway with the Catppuccin theme: all pages in both
   modes, and a streamed answer from a stand-in service.
 - Not tried by hand on a real display since the redesign: dragging and zooming the

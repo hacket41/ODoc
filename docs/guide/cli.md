@@ -27,6 +27,8 @@ odoc
 | --- | --- |
 | `/save` | Turns the conversation into notes |
 | `/document <file>` | Turns a file into notes |
+| `/start [folder]` | Begins a coding session in a git project, the current folder if none is named |
+| `/stop [folder]` | Turns the work since `/start` into notes and ends the session. Asks first |
 | `/project [folder]` | Turns the last day of git work into notes. Asks first, and can show what would be sent |
 | `/notes [words]` | Lists or searches notes |
 | `/open <title>` | Shows a note. Part of the title is enough |
@@ -41,6 +43,19 @@ odoc
 
 The model sees what you type, the files you add and the notes that match. It does not
 read other files, run commands or change your code.
+
+## Coding sessions
+
+```sh
+odoc start              # in the project, before you code
+odoc stop               # after: commits and changes since start become notes
+odoc stop --show        # prints what would be sent, sends nothing, keeps the session
+```
+
+A session is kept in the project's `.git` folder, not among its files, and lasts
+until it is stopped, across restarts. The desktop app shows and stops the same
+session. If you say no when asked, or stop the answer, the session keeps running.
+Changes that were already uncommitted at the start are counted as part of it.
 
 ## One-off use
 

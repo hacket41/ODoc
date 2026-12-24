@@ -78,7 +78,8 @@ ODoc adds its own folders and pages and does not replace yours.
 
 - **Chat**: ask about your code. Notes that apply are shown above the answer.
 - **Document**: paste a log, a diff or notes, or load the recent work of a git
-  project, and turn it into notes.
+  project, and turn it into notes. "Start session" before you code and "Stop
+  session" after documents only what you did in between.
 - **Library**: read and search your notes.
 - **Mind map**: your notes and how they are linked.
 - **Mistakes**: what went wrong before, most frequent first.
@@ -103,6 +104,19 @@ file:
 
 > /save
 ```
+
+To document a coding session, start one in the project before you code and stop
+it when you are done:
+
+```sh
+cd ~/code/thing
+odoc start                     # remembers where the project is now
+# ... code and commit as usual, in any editor ...
+odoc stop                      # turns everything since start into notes
+```
+
+`/start` and `/stop` do the same inside `odoc`, and the desktop app sees the same
+session.
 
 For one-off use and scripts:
 

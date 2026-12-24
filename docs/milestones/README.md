@@ -5,6 +5,7 @@ left.
 
 | | Date | Milestone |
 | --- | --- | --- |
+| [07](07-coding-sessions.md) | 2026-12-24 | Coding sessions: start, code, stop |
 | [06](06-command-line.md) | 2026-12-21 | The `odoc` command line |
 | [05](05-desktop-redesign.md) | 2026-12-21 | Fast and minimal desktop app |
 | [04](04-shared-engine.md) | 2026-12-21 | Shared engine and provider registry |

@@ -7,7 +7,7 @@ Start it with `odoc-desktop`, or `cargo run --release -p desktop` from the sourc
 | Page | Key | |
 | --- | --- | --- |
 | Chat | Ctrl+1 | Enter sends, Shift+Enter makes a new line. "Save to vault" turns the conversation into notes |
-| Document | Ctrl+2 | Paste anything, or "Load recent project work" for the last day of the git project in Settings. Read it over, then press Document |
+| Document | Ctrl+2 | Paste anything, or "Load recent project work" for the last day of the git project in Settings. Read it over, then press Document. See coding sessions below |
 | Library | Ctrl+3 | Ctrl+F searches titles, tags and text. Links in a note open the other note |
 | Mind map | Ctrl+4 | See below |
 | Mistakes | Ctrl+5 | Most frequent first. Export the dataset for fine-tuning here |
@@ -15,6 +15,14 @@ Start it with `odoc-desktop`, or `cargo run --release -p desktop` from the sourc
 
 The model is at the top of the window. "Stop" next to it ends an answer; what was
 written so far stays.
+
+## Coding sessions
+1. Choose the project folder in Settings.
+2. On Document, press "Start session", then code and commit as usual.
+3. Press "Stop session". The work since the start is put in the field. Read it over
+   and press Document. The session ends once the notes are written.
+
+`odoc start` and `odoc stop` use the same session.
 
 ## Mind map
 - Drag the background to move, scroll to zoom, "Fit" to see everything.

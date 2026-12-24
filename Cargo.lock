@@ -248,6 +248,7 @@ dependencies = [
  "libc",
  "obsidian-store",
  "reedline",
+ "tempfile",
  "tokio",
  "tools",
  "unicode-width",

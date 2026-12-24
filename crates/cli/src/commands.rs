@@ -21,6 +21,8 @@ pub const COMMANDS: &[Command] = &[
     command("help", "", "Show commands and keys"),
     command("save", "", "Save this conversation to the vault as notes"),
     command("document", "<file>", "Turn a file into notes"),
+    command("start", "[folder]", "Begin documenting a coding session in a git project"),
+    command("stop", "[folder]", "Turn the work since /start into notes"),
     command("project", "[folder]", "Turn the last day of git work into notes"),
     command("notes", "[words]", "List or search notes"),
     command("open", "<title>", "Show a note"),
@@ -63,8 +65,10 @@ pub async fn run(session: &mut Session, line: &str) -> anyhow::Result<bool> {
             anyhow::ensure!(!text.trim().is_empty(), "{rest} is empty");
             session.document(text).await?;
         }
+        "start" => session.start(&project(rest)?).await?,
+        "stop" => session.stop(&project(rest)?, false).await?,
         "project" => {
-            let folder = if rest.is_empty() { std::env::current_dir()? } else { folder(rest)? };
+            let folder = project(rest)?;
             let text = tools::project::capture(&folder).await?;
             session.project(&folder, text).await?;
         }
@@ -90,6 +94,14 @@ pub async fn run(session: &mut Session, line: &str) -> anyhow::Result<bool> {
         other => unreachable!("/{other} is listed but does nothing"),
     }
     Ok(true)
+}
+
+/// The folder named, or the current one.
+fn project(text: &str) -> anyhow::Result<PathBuf> {
+    if text.is_empty() {
+        return Ok(std::env::current_dir()?);
+    }
+    folder(text)
 }
 
 /// A path from the home folder, the root, or the current folder.
@@ -141,9 +153,23 @@ mod tests {
         // A name that is listed but not handled would panic here. The ones that
         // change something or ask a question are left out.
         let mut session = Session::new(crate::Overrides::default()).unwrap();
-        for name in ["help", "status", "mistakes", "document", "open", "save"] {
+        for name in ["help", "status", "mistakes", "document", "open", "save", "stop /nowhere"] {
             let _ = run(&mut session, name).await;
         }
         assert!(!run(&mut session, "exit").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_session_with_no_work_closes_without_a_model() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_string_lossy().into_owned();
+        let git = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(&dir).args(args).output().unwrap();
+        git(&["init", "-q"]);
+        let mut session = Session::new(crate::Overrides::default()).unwrap();
+        assert!(run(&mut session, &format!("stop {dir}")).await.is_err(), "nothing to stop yet");
+        run(&mut session, &format!("start {dir}")).await.unwrap();
+        assert!(tools::project::running(tmp.path()).await.unwrap().is_some());
+        run(&mut session, &format!("sto {dir}")).await.unwrap();
+        assert!(tools::project::running(tmp.path()).await.unwrap().is_none());
     }
 }

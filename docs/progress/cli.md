@@ -17,6 +17,8 @@ terminal. `setup`: lists and fields.
 - Only the terminal's sixteen colours, so it fits any theme.
 
 ## State
+- `start` and `stop`, as commands and slash commands, document a coding session.
+  `stop` closes it only once notes are written.
 - Driven in a pseudo-terminal against a stand-in service: first start, questions with
   files, stop, save, project, model and key selection, pipes.
 - With `qwen3:4b` on a CPU, a question was stopped after four minutes of reasoning.

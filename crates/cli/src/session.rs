@@ -33,6 +33,10 @@ fn interactive() -> bool {
     io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 
+fn project_name(folder: &Path) -> String {
+    folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy().into_owned()
+}
+
 fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
@@ -217,6 +221,11 @@ impl Session {
     // Documenting
 
     pub async fn document(&mut self, source: String) -> anyhow::Result<()> {
+        self.write_notes(source).await.map(drop)
+    }
+
+    /// True when the notes were written, false when stopped.
+    async fn write_notes(&mut self, source: String) -> anyhow::Result<bool> {
         self.store()?.init().await?;
         self.ready().await?;
         let agent = self.settings.agent()?;
@@ -229,10 +238,15 @@ impl Session {
         // Also after a stop or a failure: some notes may have been written.
         self.load_notes().await?;
         match saved? {
-            Some(saved) => self.show_saved(&saved),
-            None => println!("  {}", dim("Stopped.")),
+            Some(saved) => {
+                self.show_saved(&saved);
+                Ok(true)
+            }
+            None => {
+                println!("  {}", dim("Stopped."));
+                Ok(false)
+            }
         }
-        Ok(())
     }
 
     fn show_saved(&self, saved: &[Documented]) {
@@ -253,6 +267,11 @@ impl Session {
             println!("  {}", dim("Nothing has changed in the last day."));
             return Ok(());
         }
+        self.send_work(folder, text).await.map(drop)
+    }
+
+    /// Asks first in a terminal. True when notes were written.
+    async fn send_work(&mut self, folder: &Path, text: String) -> anyhow::Result<bool> {
         if interactive() {
             let name = folder.file_name().unwrap_or_default().to_string_lossy();
             let title = format!("Send {} of work on {name} to {}?", count(text.lines().count(), "line"), self.settings.provider().name);
@@ -260,11 +279,51 @@ impl Session {
                 match setup::choose(&title, vec!["Yes".into(), "Read it first".into(), "No".into()], 0)? {
                     Some(0) => break,
                     Some(1) => println!("{}", text.replace(|c: char| c.is_control() && c != '\n' && c != '\t', "")),
-                    _ => return Ok(()),
+                    _ => return Ok(false),
                 }
             }
         }
-        self.document(text).await
+        self.write_notes(text).await
+    }
+
+    /// Begins a coding session in a git project; [`Session::stop`] documents it.
+    pub async fn start(&mut self, folder: &Path) -> anyhow::Result<()> {
+        let name = project_name(folder);
+        if let Some(session) = tools::project::running(folder).await? {
+            let age = tools::project::duration(session.age());
+            println!("  A session on {} has been running for {age}. {}", bold(&name), dim("Stop it to document it."));
+            return Ok(());
+        }
+        tools::project::start(folder).await?;
+        println!("  Documenting {} from now.", bold(&name));
+        println!("  {}", dim("Code as usual. When you are done, /stop in odoc, or odoc stop, turns the work into notes."));
+        Ok(())
+    }
+
+    /// Documents the work since the session began, and closes it once notes
+    /// are written. `show` prints the material and sends nothing.
+    pub async fn stop(&mut self, folder: &Path, show: bool) -> anyhow::Result<()> {
+        let name = project_name(folder);
+        let session = tools::project::running(folder)
+            .await?
+            .with_context(|| format!("no session is running on {name}. Begin one with odoc start, or /start"))?;
+        let text = tools::project::capture_session(folder, &session).await?;
+        if show {
+            print!("{text}");
+            return Ok(());
+        }
+        if text.trim().is_empty() {
+            tools::project::end(folder).await?;
+            println!("  Nothing has changed on {} since the session began. It is closed.", bold(&name));
+            return Ok(());
+        }
+        if self.send_work(folder, text).await? {
+            tools::project::end(folder).await?;
+            println!("  {}", dim(&format!("The session on {name} is closed.")));
+        } else {
+            println!("  {}", dim("The session keeps running. Stop it again to document it."));
+        }
+        Ok(())
     }
 
     pub async fn save_talk(&mut self) -> anyhow::Result<()> {

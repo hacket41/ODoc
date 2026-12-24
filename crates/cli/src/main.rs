@@ -38,6 +38,19 @@ enum Command {
         /// The file; leave it out to read what is piped in
         file: Option<PathBuf>,
     },
+    /// Begin documenting a coding session in a git project
+    Start {
+        /// The project; the current folder if left out
+        folder: Option<PathBuf>,
+    },
+    /// Turn the work since `odoc start` into notes, and end the session
+    Stop {
+        /// The project; the current folder if left out
+        folder: Option<PathBuf>,
+        /// Print the material and send nothing
+        #[arg(long)]
+        show: bool,
+    },
     /// Turn the last day of work in a git project into notes
     Project {
         /// The project; the current folder if left out
@@ -141,6 +154,8 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             }
             session.project(&folder, text).await
         }
+        Some(Command::Start { folder }) => session.start(&folder.unwrap_or(std::env::current_dir()?)).await,
+        Some(Command::Stop { folder, show }) => session.stop(&folder.unwrap_or(std::env::current_dir()?), show).await,
         Some(Command::Notes { query }) => {
             session.load_notes().await?;
             session.list_notes(&query.join(" "));
@@ -208,6 +223,8 @@ mod tests {
         let cli = Cli::try_parse_from(["odoc", "document", "a.txt", "--provider", "ollama", "--model", "m"]).unwrap();
         assert!(matches!(cli.command, Some(Command::Document { file: Some(_) })));
         assert_eq!(cli.overrides.model.as_deref(), Some("m"));
+        let cli = Cli::try_parse_from(["odoc", "stop", "--show"]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Stop { folder: None, show: true })));
     }
 
     #[test]
