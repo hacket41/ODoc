@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-24, branch `dev/documenting-agent` (not merged or pushed).
+Updated 2026-12-27, branch `dev/documenting-agent` (merged into `main` as PR #1).
 
 ## Works
 Documenting, recall, vault and canvas, git capture, coding sessions (`odoc start`

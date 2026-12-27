@@ -36,6 +36,10 @@ cargo clippy --workspace --all-targets
 - Commit after every major change, as `type:message`, for example
   `refactor:remove GPUI migrate to GTK`. Types: feat, fix, refactor, docs, chore.
 - Tests pass before each commit. Work on a branch, not on `main`. Don't push.
+- Commits, pushes and pull requests carry only the user's name (`git config user.name`).
+  No `Co-Authored-By` trailer, no "Generated with" line, no other author or committer.
+  The hooks in `.githooks/` enforce this; in a fresh clone run
+  `git config core.hooksPath .githooks`.
 - In the same commit, update `STATUS.md` and the file of the folder you changed.
   Keep them short: replace what is out of date instead of adding to it.
 - A significant change also gets a file in `docs/milestones/`. `docs/README.md` says

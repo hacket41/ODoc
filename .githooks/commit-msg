@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keep commits under the user's name only: drop AI attribution lines.
+sed -i -E '/^[Cc]o-[Aa]uthored-[Bb]y:.*([Cc]laude|[Aa]nthropic)/d; /[Gg]enerated with.*[Cc]laude/d' "$1"
