@@ -1,4 +1,5 @@
 mod chat;
+mod clamp;
 mod document;
 mod library;
 mod markdown;
@@ -8,6 +9,9 @@ mod training;
 mod welcome;
 mod widgets;
 
+#[cfg(test)]
+mod screens;
+
 use crate::app::{later, App, Event};
 use crate::theme;
 use gtk::glib;
@@ -16,16 +20,16 @@ use std::cell::Cell;
 use std::rc::Rc;
 use widgets::{column, label, row};
 
-const PAGES: [(&str, &str, &str); 6] = [
-    ("chat", "Chat", "user-available-symbolic"),
-    ("document", "Document", "document-edit-symbolic"),
-    ("library", "Library", "view-list-symbolic"),
-    ("mindmap", "Mind map", "network-workgroup-symbolic"),
-    ("training", "Training", "document-open-recent-symbolic"),
-    ("settings", "Settings", "emblem-system-symbolic"),
+const PAGES: [(&str, &str); 6] = [
+    ("chat", "Chat"),
+    ("document", "Document"),
+    ("library", "Library"),
+    ("mindmap", "Mind map"),
+    ("training", "Mistakes"),
+    ("settings", "Settings"),
 ];
 
-pub fn build(gtk_app: &gtk::Application) {
+pub fn build(gtk_app: &gtk::Application) -> Rc<App> {
     let window = gtk::ApplicationWindow::builder()
         .application(gtk_app)
         .title("ODoc")
@@ -34,25 +38,14 @@ pub fn build(gtk_app: &gtk::Application) {
         .build();
     let app = App::new(window.clone());
 
-    let provider = theme::install();
-    theme::apply(&provider, app.config.borrow().is_light());
-
-    let backdrop = gtk::DrawingArea::new();
-    {
-        let app = app.clone();
-        backdrop.set_draw_func(move |_, cr, w, h| {
-            theme::paint_backdrop(cr, f64::from(w), f64::from(h), app.config.borrow().is_light());
-        });
-    }
-    {
-        let backdrop = backdrop.clone();
-        app.listen(move |app, event| {
-            if event == Event::Theme {
-                theme::apply(&provider, app.config.borrow().is_light());
-                backdrop.queue_draw();
-            }
-        });
-    }
+    let theme = theme::Theme::install();
+    theme.apply_colors(app.config.borrow().is_light());
+    theme.apply_fonts(&app.config.borrow());
+    app.listen(move |app, event| match event {
+        Event::Theme => theme.apply_colors(app.config.borrow().is_light()),
+        Event::Fonts => theme.apply_fonts(&app.config.borrow()),
+        _ => {}
+    });
 
     let pages = &app.pages;
     pages.add_named(&welcome::build(&app), Some("welcome"));
@@ -69,21 +62,18 @@ pub fn build(gtk_app: &gtk::Application) {
     main.append(pages);
 
     let shell = row(0);
-    shell.add_css_class("shell");
-    shell.set_overflow(gtk::Overflow::Hidden);
     shell.append(&sidebar(&app));
     shell.append(&main);
 
-    let overlay = gtk::Overlay::builder().child(&backdrop).build();
-    overlay.add_overlay(&shell);
-    overlay.set_measure_overlay(&shell, true);
+    let overlay = gtk::Overlay::builder().child(&shell).build();
     overlay.add_overlay(&app.toasts);
 
-    // The backdrop runs edge to edge, so the title bar lives inside the shell.
+    // The title bar lives in the page, next to the model.
     let no_titlebar = row(0);
     no_titlebar.set_visible(false);
     window.set_titlebar(Some(&no_titlebar));
     window.set_child(Some(&overlay));
+    shortcuts(&app);
 
     {
         let app = app.clone();
@@ -94,8 +84,8 @@ pub fn build(gtk_app: &gtk::Application) {
             }
         });
     }
+    let result = app.clone();
     {
-        let app = app.clone();
         later(async move {
             match app.vault() {
                 None => app.pages.set_visible_child_name("welcome"),
@@ -114,27 +104,45 @@ pub fn build(gtk_app: &gtk::Application) {
         });
     }
     window.present();
+    result
+}
+
+/// Ctrl+1 to Ctrl+6 open the pages, in the order of the sidebar.
+fn shortcuts(app: &Rc<App>) {
+    let keys = gtk::ShortcutController::new();
+    keys.set_scope(gtk::ShortcutScope::Global);
+    let numbers = PAGES.iter().enumerate().map(|(i, (name, _))| (format!("<Control>{}", i + 1), *name));
+    for (key, name) in numbers.chain([("<Control>comma".to_string(), "settings")]) {
+        let pages = app.pages.clone();
+        let open = gtk::CallbackAction::new(move |_, _| {
+            // Before there is a vault the other pages have nothing to work with.
+            if pages.visible_child_name().is_some_and(|p| p != "welcome") {
+                pages.set_visible_child_name(name);
+            }
+            glib::Propagation::Stop
+        });
+        keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(&key), Some(open)));
+    }
+    app.window.add_controller(keys);
 }
 
 fn sidebar(app: &Rc<App>) -> gtk::Widget {
-    let side = column(4);
-    side.add_css_class("sidebar");
+    let side = column(2);
+    side.add_css_class("side");
 
     let brand = label("ODoc", "brand");
     side.append(&brand);
 
     let mut first: Option<gtk::ToggleButton> = None;
     let mut buttons = vec![];
-    for (name, title, icon) in PAGES {
+    for (i, (name, title)) in PAGES.into_iter().enumerate() {
         if name == "settings" {
-            let space = row(0);
+            let space = column(0);
             space.set_vexpand(true);
             side.append(&space);
         }
-        let content = row(12);
-        content.append(&gtk::Image::from_icon_name(icon));
-        content.append(&label(title, "nav-label"));
-        let button = gtk::ToggleButton::builder().child(&content).css_classes(["nav"]).build();
+        let button = gtk::ToggleButton::builder().child(&label(title, "nav-label")).css_classes(["nav"]).build();
+        button.set_tooltip_text(Some(&format!("Ctrl+{}", i + 1)));
         match &first {
             Some(f) => button.set_group(Some(f)),
             None => first = Some(button.clone()),
@@ -161,12 +169,19 @@ fn sidebar(app: &Rc<App>) -> gtk::Widget {
 
 fn top_bar(app: &Rc<App>) -> gtk::Widget {
     let bar = row(10);
+    let model = row(10);
+    model.set_visible(false);
     bar.add_css_class("topbar");
 
     let dot = gtk::Box::builder().css_classes(["dot"]).valign(gtk::Align::Center).build();
-    let status = label("Looking for Ollama", "muted");
+    let status = label("Looking for models", "muted");
     status.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let picker = gtk::DropDown::from_strings(&[]);
+    let picker = gtk::DropDown::new(
+        Some(gtk::StringList::new(&[])),
+        // Names the text to search in; hosted services can list hundreds.
+        Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")),
+    );
+    picker.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
     picker.set_tooltip_text(Some("Model"));
     picker.set_visible(false);
     let space = row(0);
@@ -184,7 +199,7 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
         stop.connect_clicked(move |_| app.stop());
     }
 
-    let retry = widgets::icon_button("view-refresh-symbolic", "Check Ollama again");
+    let retry = widgets::small_button("Reconnect", "Look for models again");
     {
         let app = app.clone();
         retry.connect_clicked(move |_| {
@@ -192,22 +207,21 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
             later(async move { app.refresh_models().await });
         });
     }
-    let theme = widgets::icon_button("weather-clear-night-symbolic", "Switch between light and dark");
-    {
-        let app = app.clone();
-        theme.connect_clicked(move |_| {
-            // Read first: the settings can't change while they are borrowed.
-            let light = app.config.borrow().is_light();
-            settings::set_light(&app, !light);
-        });
-    }
+    retry.set_visible(false);
 
     for w in [dot.upcast_ref::<gtk::Widget>(), status.upcast_ref(), picker.upcast_ref(), retry.upcast_ref()] {
-        bar.append(w);
+        model.append(w);
     }
-    for w in [space.upcast_ref::<gtk::Widget>(), working.upcast_ref(), theme.upcast_ref()] {
-        bar.append(w);
+    bar.append(&model);
+    {
+        // On the Welcome page nobody has chosen a model yet.
+        let model = model.clone();
+        app.pages.connect_visible_child_name_notify(move |pages| {
+            model.set_visible(pages.visible_child_name().is_some_and(|p| p != "welcome"));
+        });
     }
+    bar.append(&space);
+    bar.append(&working);
     bar.append(&gtk::WindowControls::new(gtk::PackType::End));
 
     // Filling the picker also fires its change signal.
@@ -219,7 +233,7 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
                 return;
             }
             if let Some(item) = p.selected_item().and_downcast::<gtk::StringObject>() {
-                app.update_config(|c| c.model = Some(item.string().to_string()));
+                app.update_config(|c| c.set_model(Some(item.string().to_string())));
             }
         });
     }
@@ -229,14 +243,19 @@ fn top_bar(app: &Rc<App>) -> gtk::Widget {
             let names: Vec<&str> = models.iter().flatten().map(String::as_str).collect();
             filling.set(true);
             picker.set_model(Some(&gtk::StringList::new(&names)));
-            let current = app.config.borrow().model.clone();
+            let current = app.config.borrow().model();
+            picker.set_enable_search(names.len() > 12);
             if let Some(i) = names.iter().position(|n| Some(*n) == current.as_deref()) {
                 picker.set_selected(i as u32);
             }
             filling.set(false);
             picker.set_visible(!names.is_empty());
             status.set_visible(names.is_empty());
-            status.set_label(if models.is_ok() { "Ollama has no models yet" } else { "Ollama is not running" });
+            retry.set_visible(names.is_empty());
+            let provider = app.config.borrow().provider();
+            let name = &provider.name;
+            status.set_label(&if models.is_ok() { format!("{name} has no models") } else { format!("{name} is not connected") });
+            picker.set_tooltip_text(Some(&format!("Model, from {name}")));
             status.set_tooltip_text(models.as_ref().err().map(String::as_str));
             dot.set_css_classes(if names.is_empty() { &["dot"] } else { &["dot", "on"] });
         }

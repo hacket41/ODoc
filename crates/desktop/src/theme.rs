@@ -1,122 +1,111 @@
-//! Colours, stylesheet and the painted backdrop.
+//! Colours, fonts and the stylesheet.
 
-use gtk::cairo::{Context, LinearGradient};
+use agent_core::note::NoteKind;
+use engine::Settings;
 use gtk::{gdk, CssProvider};
-use std::f64::consts::TAU;
 
 const DARK: &str = "
-@define-color bg #0b0705;
-@define-color shell rgba(20, 13, 9, 0.88);
-@define-color surface #21160f;
-@define-color raised #2e1f16;
-@define-color line #42301f;
-@define-color text #f3e7d3;
-@define-color muted #b09a80;
-@define-color accent #e09a55;
-@define-color on_accent #1b0f07;
+@define-color bg #131312;
+@define-color surface #1b1b19;
+@define-color raised #262624;
+@define-color line #2b2b28;
+@define-color text #ecebe6;
+@define-color muted #98968e;
+@define-color accent #e0a066;
+@define-color on_text #131312;
 ";
 
 const LIGHT: &str = "
-@define-color bg #ead9bd;
-@define-color shell rgba(250, 243, 229, 0.90);
-@define-color surface #fffaf0;
-@define-color raised #f0e3cb;
-@define-color line #dac6a5;
-@define-color text #2a1a10;
-@define-color muted #6f5842;
-@define-color accent #8c4a1c;
-@define-color on_accent #fff8ea;
+@define-color bg #fcfcfa;
+@define-color surface #f4f3ef;
+@define-color raised #eae8e2;
+@define-color line #e4e2dc;
+@define-color text #1d1c19;
+@define-color muted #67645c;
+@define-color accent #94501f;
+@define-color on_text #fcfcfa;
 ";
 
-pub fn apply(provider: &CssProvider, light: bool) {
-    let palette = if light { LIGHT } else { DARK };
-    provider.load_from_string(&format!("{palette}{}", include_str!("../style/app.css")));
-    if let Some(settings) = gtk::Settings::default() {
-        settings.set_gtk_application_prefer_dark_theme(!light);
+pub const TEXT_FONTS: &str = "\"Adwaita Sans\", \"Inter\", \"Cantarell\", \"Noto Sans\", sans-serif";
+const CODE_FONTS: &str = "\"JetBrainsMono Nerd Font\", \"JetBrains Mono\", \"Adwaita Mono\", monospace";
+pub const TEXT_SIZE: u32 = 14;
+
+/// The stylesheet, the fonts, and the stock GTK theme underneath.
+///
+/// A theme in `~/.config/gtk-4.0/gtk.css` outranks what an app normally loads,
+/// and a dark one made light mode unreadable. All sheets go above it.
+pub struct Theme {
+    base: CssProvider,
+    own: CssProvider,
+    fonts: CssProvider,
+}
+
+impl Theme {
+    pub fn install() -> Self {
+        let theme = Self { base: CssProvider::new(), own: CssProvider::new(), fonts: CssProvider::new() };
+        let display = gdk::Display::default().expect("no display available");
+        for (provider, above) in [(&theme.base, 1), (&theme.own, 2), (&theme.fonts, 3)] {
+            gtk::style_context_add_provider_for_display(&display, provider, gtk::STYLE_PROVIDER_PRIORITY_USER + above);
+        }
+        theme
+    }
+
+    pub fn apply_colors(&self, light: bool) {
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_application_prefer_dark_theme(!light);
+        }
+        self.base.load_named("Default", (!light).then_some("dark"));
+        let palette = if light { LIGHT } else { DARK };
+        let kinds: String =
+            NoteKind::ALL.iter().map(|k| format!("@define-color {} {};\n", k.slug(), kind_color(*k, light))).collect();
+        self.own.load_from_string(&format!("{palette}{kinds}{}", include_str!("../style/app.css")));
+    }
+
+    /// Apart from the colours, so a new font does not reload everything.
+    pub fn apply_fonts(&self, settings: &Settings) {
+        self.fonts.load_from_string(&font_css(settings));
     }
 }
 
-pub fn install() -> CssProvider {
-    let provider = CssProvider::new();
-    gtk::style_context_add_provider_for_display(
-        &gdk::Display::default().expect("no display available"),
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
-    provider
+fn font_css(settings: &Settings) -> String {
+    let family = |chosen: &Option<String>, fallback: &str| match chosen {
+        Some(name) => format!("\"{}\", {fallback}", name.replace(['"', '\\', '\n'], "")),
+        None => fallback.to_string(),
+    };
+    format!(
+        "window, tooltip {{ font-family: {}; font-size: {}px; }}\n.code {{ font-family: {}; }}\n",
+        family(&settings.font, TEXT_FONTS),
+        settings.text_size.unwrap_or(TEXT_SIZE).clamp(10, 28),
+        family(&settings.code_font, CODE_FONTS),
+    )
 }
 
-pub fn rgb(hex: &str) -> (f64, f64, f64) {
-    let v = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or_default();
-    let part = |shift: u32| f64::from((v >> shift) & 255) / 255.0;
-    (part(16), part(8), part(0))
+/// The font for `code` inside a paragraph.
+pub fn code_family(settings: &Settings) -> String {
+    settings.code_font.clone().unwrap_or_else(|| "JetBrainsMono Nerd Font, JetBrains Mono, Adwaita Mono, monospace".into())
 }
 
-struct Ribbon {
-    /// Height of the crest, as a share of the window.
-    y: f64,
-    swing: f64,
-    waves: f64,
-    phase: f64,
-    from: &'static str,
-    to: &'static str,
+/// Category colours. The ones from `NoteKind` are too pale on a light page.
+pub fn kind_color(kind: NoteKind, light: bool) -> &'static str {
+    if !light {
+        return kind.color();
+    }
+    match kind {
+        NoteKind::Pattern => "#5b7532",
+        NoteKind::Error => "#b83f26",
+        NoteKind::Lesson => "#a86f08",
+        NoteKind::Summary => "#3f746d",
+    }
 }
 
-const fn ribbon(y: f64, swing: f64, waves: f64, phase: f64, from: &'static str, to: &'static str) -> Ribbon {
-    Ribbon { y, swing, waves, phase, from, to }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-const DARK_RIBBONS: [Ribbon; 5] = [
-    ribbon(0.02, 0.10, 1.1, 0.4, "#1c110b", "#4b2a16"),
-    ribbon(0.30, 0.13, 0.9, 2.2, "#7a3f1c", "#1a0f09"),
-    ribbon(0.52, 0.15, 1.2, 3.6, "#140b07", "#3a2012"),
-    ribbon(0.76, 0.12, 1.0, 5.1, "#24140c", "#a35a28"),
-    ribbon(0.93, 0.07, 1.4, 0.9, "#0b0705", "#23130b"),
-];
-
-const LIGHT_RIBBONS: [Ribbon; 5] = [
-    ribbon(0.02, 0.10, 1.1, 0.4, "#f3e6cd", "#e2c79c"),
-    ribbon(0.30, 0.13, 0.9, 2.2, "#cf9f6b", "#f1e2c6"),
-    ribbon(0.52, 0.15, 1.2, 3.6, "#f6ecd8", "#e0c39a"),
-    ribbon(0.76, 0.12, 1.0, 5.1, "#e9d4af", "#b87a48"),
-    ribbon(0.93, 0.07, 1.4, 0.9, "#f3e6cd", "#e6cfa8"),
-];
-
-/// Layered waves, each lit along its crest.
-pub fn paint_backdrop(cr: &Context, w: f64, h: f64, light: bool) {
-    let (r, g, b) = rgb(if light { "#ead9bd" } else { "#0b0705" });
-    cr.set_source_rgb(r, g, b);
-    let _ = cr.paint();
-
-    for ribbon in if light { &LIGHT_RIBBONS } else { &DARK_RIBBONS } {
-        let crest = |x: f64| {
-            let t = x / w * TAU * ribbon.waves + ribbon.phase;
-            h * (ribbon.y + ribbon.swing * (t.sin() * 0.7 + (t * 0.5 + 1.0).cos() * 0.3))
-        };
-        let trace = || {
-            cr.new_path();
-            let steps = 64;
-            for i in 0..=steps {
-                let x = w * f64::from(i) / f64::from(steps);
-                cr.line_to(x, crest(x));
-            }
-        };
-        let fill = LinearGradient::new(0.0, h * (ribbon.y - ribbon.swing), w, h * (ribbon.y + 0.35));
-        let (r, g, b) = rgb(ribbon.from);
-        fill.add_color_stop_rgb(0.0, r, g, b);
-        let (r, g, b) = rgb(ribbon.to);
-        fill.add_color_stop_rgb(1.0, r, g, b);
-        trace();
-        cr.line_to(w, h);
-        cr.line_to(0.0, h);
-        cr.close_path();
-        let _ = cr.set_source(&fill);
-        let _ = cr.fill();
-
-        trace();
-        let (r, g, b) = rgb(if light { "#fff6e2" } else { "#e09a55" });
-        cr.set_source_rgba(r, g, b, if light { 0.7 } else { 0.28 });
-        cr.set_line_width(1.2);
-        let _ = cr.stroke();
+    #[test]
+    fn a_font_name_cannot_break_the_stylesheet() {
+        let css = font_css(&Settings { font: Some("Bad\"; } * { color: red".into()), text_size: Some(900), ..Settings::default() });
+        assert!(css.starts_with("window, tooltip { font-family: \"Bad; } * { color: red\", \"Adwaita Sans\""), "{css}");
+        assert!(css.contains("font-size: 28px"));
     }
 }

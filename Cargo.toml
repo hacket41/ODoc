@@ -3,8 +3,23 @@ resolver = "2"
 members = [
     "crates/agent_core",
     "crates/llm-ollama",
+    "crates/llm-hosted",
+    "crates/engine",
     "crates/obsidian-store",
     "crates/tools",
-    "crates/app",
+    "crates/cli",
     "crates/desktop",
 ]
+
+# An unoptimised interface drops frames, so development builds are optimised too.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

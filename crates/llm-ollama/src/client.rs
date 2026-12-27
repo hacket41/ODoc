@@ -17,6 +17,24 @@ fn cut_short(reply: &Value) -> bool {
     reply["done_reason"] == "length"
 }
 
+fn body(req: CompletionRequest, stream: bool) -> Value {
+    let messages: Vec<Value> =
+        req.messages.iter().map(|m| json!({"role": m.role.as_str(), "content": m.content})).collect();
+    let mut body = json!({
+        "model": req.model,
+        "messages": messages,
+        "stream": stream,
+        "options": {"temperature": req.temperature, "num_ctx": CONTEXT_TOKENS},
+    });
+    if let Some(schema) = req.schema {
+        body["format"] = schema;
+        // Reasoning before a structured reply took qwen3:4b ten minutes on a CPU.
+        // Not in chat: there the same model then reasons aloud in its answer.
+        body["think"] = json!(false);
+    }
+    body
+}
+
 pub struct OllamaClient {
     base_url: String,
     http: reqwest::Client,
@@ -34,23 +52,10 @@ impl OllamaClient {
     }
 
     async fn post_chat(&self, req: CompletionRequest, stream: bool) -> anyhow::Result<reqwest::Response> {
-        let messages: Vec<Value> =
-            req.messages.iter().map(|m| json!({"role": m.role.as_str(), "content": m.content})).collect();
-        let mut body = json!({
-            "model": req.model,
-            "messages": messages,
-            "stream": stream,
-            "options": {"temperature": req.temperature, "num_ctx": CONTEXT_TOKENS},
-        });
-        if let Some(schema) = req.schema {
-            body["format"] = schema;
-            // Reasoning before a structured reply took qwen3:4b ten minutes on a CPU.
-            body["think"] = json!(false);
-        }
         let resp = self
             .http
             .post(format!("{}/api/chat", self.base_url))
-            .json(&body)
+            .json(&body(req, stream))
             .send()
             .await
             .with_context(|| self.unreachable())?;
@@ -154,6 +159,13 @@ mod tests {
 
     fn request() -> CompletionRequest {
         CompletionRequest { model: "m".into(), messages: vec![], temperature: 0.0, schema: None }
+    }
+
+    #[test]
+    fn reasoning_is_off_for_documents_only() {
+        let document = CompletionRequest { schema: Some(json!({"type": "object"})), ..request() };
+        assert_eq!(body(document, false)["think"], false);
+        assert!(body(request(), true).get("think").is_none());
     }
 
     #[tokio::test]

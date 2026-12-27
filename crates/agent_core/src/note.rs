@@ -54,6 +54,13 @@ pub struct Note {
     pub occurrences: u32,
     /// Frontmatter lines added by hand, written back untouched.
     pub extra: Vec<String>,
+    /// The project the work was on, when it came from one.
+    pub project: Option<String>,
+    /// Title of the session's summary: the session the note was written in.
+    pub session: Option<String>,
+    /// Where the store keeps the note, relative to the vault, with `/` between
+    /// folders. Set when a note is read; not written into the note.
+    pub file: Option<String>,
 }
 
 impl Note {
@@ -67,6 +74,9 @@ impl Note {
             created: today(),
             occurrences: 1,
             extra: vec![],
+            project: None,
+            session: None,
+            file: None,
         }
     }
 
@@ -97,13 +107,18 @@ impl Note {
     pub fn to_markdown(&self) -> String {
         let mut tags = vec![self.kind.slug().to_string()];
         tags.extend(self.tags.iter().cloned());
-        let mut out = format!(
-            "---\ntype: {}\ncreated: {}\noccurrences: {}\ntags: [{}]\n",
-            self.kind.slug(),
+        let mut out = format!("---\ntype: {}\n", self.kind.slug());
+        for (key, value) in [("project", &self.project), ("session", &self.session)] {
+            if let Some(value) = value {
+                out.push_str(&format!("{key}: {value}\n"));
+            }
+        }
+        out.push_str(&format!(
+            "created: {}\noccurrences: {}\ntags: [{}]\n",
             self.created,
             self.occurrences,
             tags.join(", ")
-        );
+        ));
         for line in &self.extra {
             out.push_str(line);
             out.push('\n');
@@ -146,6 +161,10 @@ impl Note {
                     note.add_tags(&tags);
                 }
                 "created" => note.created = value.to_string(),
+                "project" | "session" if !nested => {
+                    let value = Some(value.trim_matches(['"', '\'']).trim().to_string()).filter(|v| !v.is_empty());
+                    if key == "project" { note.project = value } else { note.session = value }
+                }
                 "occurrences" => note.occurrences = value.parse().unwrap_or(1).max(1),
                 "type" => {}
                 _ => note.extra.push(line.to_string()),
@@ -214,10 +233,17 @@ mod tests {
         note.add_tags(&["Rust Async".to_string(), "42".to_string()]);
         note.add_link("Other");
         note.occurrences = 3;
+        note.project = Some("todo-demo".into());
+        note.session = Some("2026-12-24 Fixed the todo list".into());
         assert_eq!(note.title, "Borrow held across await");
         let back = Note::from_markdown(&note.title, NoteKind::Error, &note.to_markdown());
         assert_eq!(back, note);
         assert_eq!(back.section("Fix").as_deref(), Some("Drop it."));
+        assert!(note.to_markdown().contains("\nproject: todo-demo\nsession: 2026-12-24 Fixed the todo list\n"));
+
+        let quoted = Note::from_markdown("T", NoteKind::Error, "---\nproject: \"my app\"\nsession:\n---\nBody\n");
+        assert_eq!((quoted.project.as_deref(), quoted.session), (Some("my app"), None));
+        assert!(quoted.extra.is_empty());
     }
 
     #[test]

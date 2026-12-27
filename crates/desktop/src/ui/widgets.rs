@@ -1,9 +1,10 @@
 //! Small builders the pages share.
 
-use crate::app::App;
+use crate::app::{App, Event};
 use agent_core::note::NoteKind;
 use gtk::prelude::*;
 use gtk::{gio, pango};
+use std::cell::Cell;
 use std::rc::Rc;
 
 pub fn column(spacing: i32) -> gtk::Box {
@@ -29,14 +30,57 @@ pub fn button(text: &str, class: &str) -> gtk::Button {
     gtk::Button::builder().label(text).css_classes([class]).valign(gtk::Align::Center).build()
 }
 
-pub fn icon_button(icon: &str, name: &str) -> gtk::Button {
-    let b = gtk::Button::builder()
-        .icon_name(icon)
-        .tooltip_text(name)
-        .css_classes(["icon"])
-        .valign(gtk::Align::Center)
-        .build();
-    b.update_property(&[gtk::accessible::Property::Label(name)]);
+/// Runs `fill` when `event` comes, but only while `page` is on screen. A page
+/// that is not is filled once, when it is next opened.
+pub fn when_seen(app: &Rc<App>, page: &impl IsA<gtk::Widget>, event: Event, fill: impl Fn(&Rc<App>) + 'static) {
+    let fill = Rc::new(fill);
+    let stale = Rc::new(Cell::new(true));
+    {
+        let (app, fill, stale) = (app.clone(), fill.clone(), stale.clone());
+        page.connect_map(move |_| {
+            if stale.replace(false) {
+                fill(&app);
+            }
+        });
+    }
+    let page = page.clone();
+    app.listen(move |app, e| {
+        if e == event {
+            stale.set(!page.is_mapped());
+            if page.is_mapped() {
+                fill(app);
+            }
+        }
+    });
+}
+
+/// A few choices next to each other. Calls `pick` with the one the user takes.
+pub fn segments(names: &[&str], current: usize, pick: impl Fn(usize) + 'static) -> (gtk::Box, Vec<gtk::ToggleButton>) {
+    let line = row(2);
+    line.add_css_class("segments");
+    line.set_halign(gtk::Align::Start);
+    let pick = Rc::new(pick);
+    let mut buttons: Vec<gtk::ToggleButton> = vec![];
+    for (i, name) in names.iter().enumerate() {
+        let b = gtk::ToggleButton::builder().label(*name).active(i == current).build();
+        b.set_group(buttons.first());
+        let pick = pick.clone();
+        b.connect_clicked(move |b| {
+            if b.is_active() {
+                pick(i);
+            }
+        });
+        line.append(&b);
+        buttons.push(b);
+    }
+    (line, buttons)
+}
+
+/// A small button. Text rather than an icon: icon themes draw their own pictures.
+pub fn small_button(text: &str, about: &str) -> gtk::Button {
+    let b = button(text, "quiet");
+    b.add_css_class("small-action");
+    b.set_tooltip_text(Some(about));
     b
 }
 
@@ -62,7 +106,7 @@ pub fn swatch(kind: NoteKind) -> gtk::Box {
 
 /// Page title, one line about it, and room for buttons on the right.
 pub fn heading(title: &str, about: &str) -> gtk::Box {
-    let text = column(4);
+    let text = column(6);
     text.set_hexpand(true);
     text.append(&paragraph(title, "page-title"));
     text.append(&paragraph(about, "muted"));

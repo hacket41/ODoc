@@ -1,8 +1,9 @@
+use crate::layout;
 use agent_core::note::Note;
 use std::path::{Path, PathBuf};
 
 pub fn note_path(vault_dir: &Path, note: &Note) -> PathBuf {
-    vault_dir.join(note.kind.folder()).join(format!("{}.md", note.title))
+    vault_dir.join(layout::file(note))
 }
 
 /// Writes next to the target and renames, so Obsidian never reads half a file.
