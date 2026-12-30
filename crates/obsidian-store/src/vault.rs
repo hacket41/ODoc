@@ -22,7 +22,7 @@ impl VaultStore {
     }
 
     /// Makes the folder an Obsidian vault. Safe on a vault already in use:
-    /// nothing that exists is replaced. Notes in the old flat layout are moved
+    /// nothing that exists is replaced. Notes in an earlier layout are moved
     /// into the one `layout` describes.
     pub async fn init(&self) -> anyhow::Result<()> {
         anyhow::ensure!(self.dir.is_absolute(), "use a full path, such as /home/you/Vault");
@@ -44,23 +44,30 @@ impl VaultStore {
             writer::write_file(&settings.join("app.json"), "{}\n").await?;
             writer::write_file(&settings.join("graph.json"), &serde_json::to_string_pretty(&graph)?).await?;
         }
-        self.move_flat_notes().await?;
+        self.move_earlier_notes().await?;
         self.refresh_index().await
     }
 
-    /// Moves notes from `<category>/<title>.md`, where earlier versions kept
-    /// them, to their project and session folders. Only the place changes,
-    /// never the text, and nothing that is already there is replaced. A note
-    /// goes with the summary it links to; one without goes by its date.
-    async fn move_flat_notes(&self) -> anyhow::Result<usize> {
+    /// Moves notes from where earlier versions put them, `<category>/<title>.md`
+    /// and then `<project>/<session>/<category>/<title>.md`, to the folders
+    /// `layout` describes. A note somewhere else was put there by the user and
+    /// stays. Only the place changes, never the text, and nothing that is
+    /// already there is replaced. A flat note goes with the summary it links
+    /// to; one without goes by its date.
+    async fn move_earlier_notes(&self) -> anyhow::Result<usize> {
         let notes = self.load_notes().await?;
         let flat = |n: &Note| n.file.as_deref() == Some(&format!("{}/{}.md", n.kind.folder(), n.title));
         let summaries: HashSet<&str> =
             notes.iter().filter(|n| n.kind == NoteKind::Summary).map(|n| n.title.as_str()).collect();
         let mut moved = 0;
-        for note in notes.iter().filter(|n| flat(n)) {
+        for note in &notes {
             let mut placed = Note { file: None, ..note.clone() };
-            if placed.session.is_none() {
+            if let Some((project, session)) = layout::earlier_place(note) {
+                placed.project = project;
+                placed.session = placed.session.or(Some(session));
+            } else if !flat(note) {
+                continue;
+            } else if placed.session.is_none() {
                 placed.session = match note.kind {
                     NoteKind::Summary => Some(note.title.clone()),
                     _ => note.links.iter().find(|l| summaries.contains(l.as_str())).cloned(),
@@ -78,10 +85,14 @@ impl VaultStore {
                 .await
                 .with_context(|| format!("can't move {} to {}", from.display(), to.display()))?;
             moved += 1;
-        }
-        for kind in NoteKind::ALL {
-            // Only goes when empty, so anything else in it stays.
-            let _ = tokio::fs::remove_dir(self.dir.join(kind.folder())).await;
+            // Folders left empty go; one with anything else in it stays.
+            let mut folder = from.parent();
+            while let Some(dir) = folder.filter(|d| *d != self.dir) {
+                if tokio::fs::remove_dir(dir).await.is_err() {
+                    break;
+                }
+                folder = dir.parent();
+            }
         }
         Ok(moved)
     }
@@ -114,11 +125,12 @@ impl NoteStore for VaultStore {
         Ok(notes)
     }
 
-    async fn write_note(&self, note: &Note) -> anyhow::Result<()> {
+    async fn write_note(&self, note: &Note) -> anyhow::Result<String> {
         let path = writer::note_path(&self.dir, note);
         writer::write_file(&path, &note.to_markdown())
             .await
-            .with_context(|| format!("can't write {}", path.display()))
+            .with_context(|| format!("can't write {}", path.display()))?;
+        Ok(layout::file(note))
     }
 
     async fn refresh_index(&self) -> anyhow::Result<()> {
@@ -156,10 +168,10 @@ mod tests {
         let mut note = Note::new(NoteKind::Error, "Off by one", "## Fix\nUse ..=");
         note.project = Some("todo-demo".into());
         note.session = Some("2026-12-24 Fixed the todo list".into());
-        store.write_note(&note).await.unwrap();
+        let file = "Projects/todo-demo/2026-12/2026-12-24 Fixed the todo list/Coding Errors/Off by one.md";
+        assert_eq!(store.write_note(&note).await.unwrap(), file);
         store.refresh_index().await.unwrap();
 
-        let file = "todo-demo/2026-12-24 Fixed the todo list/Coding Errors/Off by one.md";
         assert!(tmp.path().join(file).is_file());
         let loaded = store.load_notes().await.unwrap();
         assert_eq!(loaded, [Note { file: Some(file.into()), ..note }]);
@@ -172,7 +184,7 @@ mod tests {
         // A note seen again is written where it already is.
         let mut again = loaded[0].clone();
         again.occurrences = 2;
-        store.write_note(&again).await.unwrap();
+        assert_eq!(store.write_note(&again).await.unwrap(), file);
         assert_eq!(store.load_notes().await.unwrap(), [again]);
     }
 
@@ -191,22 +203,44 @@ mod tests {
         write("Things Learned/Alone.md", "---\ncreated: 2026-11-02\n---\n\nText\n");
         let kept = "---\ncreated: 2026-12-24\n---\n\nold\n";
         write("Coding Patterns/Kept.md", kept);
-        write("General/2026-12-24/Coding Patterns/Kept.md", "already there");
+        write("Projects/General/2026-12/2026-12-24/Coding Patterns/Kept.md", "already there");
         write("Training/Coding Errors/Not a note.md", "x");
 
         let store = VaultStore::new(dir);
         store.init().await.unwrap();
         let read = |path: &str| std::fs::read_to_string(dir.join(path)).unwrap();
-        assert_eq!(read("todo-demo/2026-12-24 Fixed it/Final Summaries/2026-12-24 Fixed it.md"), summary);
-        assert_eq!(read("General/2026-12-24 Fixed it/Coding Errors/Off by one.md"), error);
-        assert_eq!(read("General/2026-11-02/Things Learned/Alone.md"), "---\ncreated: 2026-11-02\n---\n\nText\n");
+        let session = "2026-12/2026-12-24 Fixed it";
+        assert_eq!(read(&format!("Projects/todo-demo/{session}/Final Summaries/2026-12-24 Fixed it.md")), summary);
+        assert_eq!(read(&format!("Projects/General/{session}/Coding Errors/Off by one.md")), error);
+        assert_eq!(read("Projects/General/2026-11/2026-11-02/Things Learned/Alone.md"), "---\ncreated: 2026-11-02\n---\n\nText\n");
         assert_eq!(read("Coding Patterns/Kept.md"), kept, "nothing is replaced");
-        assert_eq!(read("General/2026-12-24/Coding Patterns/Kept.md"), "already there");
+        assert_eq!(read("Projects/General/2026-12/2026-12-24/Coding Patterns/Kept.md"), "already there");
         assert!(!dir.join("Coding Errors").exists() && dir.join("Coding Patterns").exists());
 
         let notes = store.load_notes().await.unwrap();
         assert_eq!(notes.len(), 5, "{notes:?}");
         assert!(notes.iter().all(|n| !n.title.contains("Not a note")));
+    }
+
+    #[tokio::test]
+    async fn notes_in_project_folders_move_under_projects_and_months() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let write = |path: &str, text: &str| {
+            std::fs::create_dir_all(dir.join(path).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(path), text).unwrap();
+        };
+        // Written before notes kept their session.
+        let note = "---\ntype: coding-error\nproject: todo-demo\ncreated: 2026-12-24\n---\n\nMine.\n";
+        write("todo-demo/2026-12-24 Fixed it/Coding Errors/Off by one.md", note);
+        // Moved there by the user: it does not match where ODoc put it.
+        write("todo-demo/Keep/Coding Errors/Mine.md", note);
+
+        VaultStore::new(dir).init().await.unwrap();
+        let moved = "Projects/todo-demo/2026-12/2026-12-24 Fixed it/Coding Errors/Off by one.md";
+        assert_eq!(std::fs::read_to_string(dir.join(moved)).unwrap(), note);
+        assert!(!dir.join("todo-demo/2026-12-24 Fixed it").exists(), "the empty session folder goes");
+        assert!(dir.join("todo-demo/Keep/Coding Errors/Mine.md").is_file());
     }
 
     #[tokio::test]

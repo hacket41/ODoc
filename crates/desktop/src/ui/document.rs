@@ -2,7 +2,7 @@ use super::clamp::clamp;
 use super::focus_when_shown;
 use super::widgets::{button, clear, column, heading, label, paragraph, row, scroller, swatch, text_area, text_of};
 use crate::app::{finish, later, spawn, App, Event};
-use agent_core::agent::Documented;
+use agent_core::agent::{Documented, Progress};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -128,11 +128,28 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             let (app, input, results) = (app.clone(), input.clone(), results.clone());
             let (session, loaded, running) = (session.clone(), loaded.clone(), running.clone());
             clear(&results);
-            let wait = paragraph("Reading the session. This can take a few minutes on a local model.", "muted");
+            let wait = paragraph(READING, "muted");
             wait.add_css_class("waiting");
             results.append(&wait);
+            // Steps that arrive after the outcome are already in it.
+            let done = Rc::new(Cell::new(false));
+            let on_step = {
+                let (app, results, done) = (app.clone(), results.clone(), done.clone());
+                move |step| {
+                    if done.get() {
+                        return;
+                    }
+                    match step {
+                        Progress::Reading => wait.set_text(READING),
+                        Progress::Writing(n) => wait.set_text(&format!("Writing {n} note{}", if n == 1 { "" } else { "s" })),
+                        Progress::Wrote(entry) => results.append(&note_row(&app, &entry)),
+                        Progress::Indexing => wait.set_text("Updating the indexes and the mind map"),
+                    }
+                }
+            };
             later(async move {
-                let outcome = app.document(source.clone()).await;
+                let outcome = app.document(source.clone(), on_step).await;
+                done.set(true);
                 clear(&results);
                 match outcome {
                     Ok(saved) => {
@@ -160,6 +177,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     page.upcast()
 }
 
+const READING: &str = "Reading the session. This can take a few minutes on a local model.";
 const START: &str = "Start session";
 const STOP: &str = "Stop session";
 
@@ -182,22 +200,40 @@ fn show_session(app: &Rc<App>, button: &gtk::Button, running: &Rc<Cell<bool>>) {
 
 fn show(app: &Rc<App>, results: &gtk::Box, saved: &[Documented]) {
     results.append(&label("Saved to your vault", "h2"));
-    for entry in saved {
-        let note = &entry.note;
-        let line = row(12);
-        line.append(&swatch(note.kind));
-        let name = paragraph(&note.title, "item-title");
-        name.set_hexpand(true);
-        line.append(&name);
-        let state = match (entry.repeated, note.occurrences) {
-            (false, _) => "new".into(),
-            (true, 1) => "known already".to_string(),
-            (true, times) => format!("seen {times} times"),
-        };
-        line.append(&label(&format!("{}, {state}", note.kind.folder()), "muted"));
-        let item = gtk::Button::builder().child(&line).css_classes(["item", "arrive"]).build();
-        let (app, title) = (app.clone(), note.title.clone());
-        item.connect_clicked(move |_| app.open_note(&title));
-        results.append(&item);
+    // The session's folder: the summary's, above its category folder.
+    let summary = saved.iter().find(|d| d.note.kind == agent_core::note::NoteKind::Summary && !d.repeated);
+    if let Some(folder) = summary.and_then(|s| std::path::Path::new(&s.file).parent()?.parent()) {
+        let place = paragraph(&format!("In {}", folder.display()), "muted");
+        place.set_selectable(true);
+        results.append(&place);
     }
+    for entry in saved {
+        results.append(&note_row(app, entry));
+    }
+}
+
+/// A written note: its kind, title and file, and whether it is new. Opens it.
+fn note_row(app: &Rc<App>, entry: &Documented) -> gtk::Button {
+    let note = &entry.note;
+    let line = row(12);
+    line.append(&swatch(note.kind));
+    let text = column(2);
+    text.set_hexpand(true);
+    text.append(&paragraph(&note.title, "item-title"));
+    let file = label(&entry.file, "muted");
+    file.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+    file.set_halign(gtk::Align::Start);
+    file.set_tooltip_text(Some(&entry.file));
+    text.append(&file);
+    line.append(&text);
+    let state = match (entry.repeated, note.occurrences) {
+        (false, _) => "new".into(),
+        (true, 1) => "known already".to_string(),
+        (true, times) => format!("seen {times} times"),
+    };
+    line.append(&label(&format!("{}, {state}", note.kind.folder()), "muted"));
+    let item = gtk::Button::builder().child(&line).css_classes(["item", "arrive"]).build();
+    let (app, title) = (app.clone(), note.title.clone());
+    item.connect_clicked(move |_| app.open_note(&title));
+    item
 }

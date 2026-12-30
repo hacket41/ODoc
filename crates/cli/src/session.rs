@@ -1,6 +1,6 @@
 //! A conversation, and the actions that commands and arguments share.
 
-use crate::answer::{wait, watch, Outcome};
+use crate::answer::{steps, wait, watch, Outcome, Step};
 use crate::commands::{self, save};
 use crate::editor::{self, Mark, Shared};
 use crate::render::Markdown;
@@ -8,7 +8,7 @@ use crate::setup;
 use crate::banner;
 use crate::style::{bold, colors, dim, kind, kind_name, paint, red};
 use crate::Overrides;
-use agent_core::agent::Documented;
+use agent_core::agent::{Documented, Progress};
 use agent_core::memory::WorkingMemory;
 use agent_core::note::{Note, NoteKind};
 use agent_core::plain::plain;
@@ -32,6 +32,18 @@ pub struct Session {
 
 fn interactive() -> bool {
     io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+
+/// A note that was just written: its kind, title, whether it is new, and its
+/// file in the vault on the line below.
+fn written(entry: &Documented) -> String {
+    let n = &entry.note;
+    let state = match (entry.repeated, n.occurrences) {
+        (false, _) => "new".into(),
+        (true, 1) => "known already".to_string(),
+        (true, times) => format!("seen {times} times"),
+    };
+    format!("  {} {}  {}\n  {:<8} {}", kind(n.kind, &format!("{:<8}", kind_name(n.kind))), n.title, dim(&state), "", dim(&entry.file))
 }
 
 fn count(n: usize, what: &str) -> String {
@@ -221,16 +233,41 @@ impl Session {
         self.write_notes(source).await.map(drop)
     }
 
-    /// True when the notes were written, false when stopped.
+    /// True when the notes were written, false when stopped. Each note is
+    /// shown as it is written.
     async fn write_notes(&mut self, source: String) -> anyhow::Result<bool> {
         self.store()?.init().await?;
         self.ready().await?;
         let agent = self.settings.agent()?;
-        let work = async move { agent.document(&source).await };
+        let (progress, mut told) = unbounded_channel();
+        let work = async move { agent.document(&source, progress).await };
         let saved = if interactive() {
-            wait("Reading the session", work).await
+            let (lines, shown) = unbounded_channel();
+            tokio::spawn(async move {
+                while let Some(step) = told.recv().await {
+                    let step = match step {
+                        Progress::Reading => Step::Doing("Reading the session".into()),
+                        Progress::Writing(n) => Step::Doing(format!("Writing {}", count(n, "note"))),
+                        Progress::Wrote(entry) => Step::Line(written(&entry)),
+                        Progress::Indexing => Step::Doing("Updating the indexes and the mind map".into()),
+                    };
+                    if lines.send(step).is_err() {
+                        break;
+                    }
+                }
+            });
+            steps("Reading the session".into(), shown, work).await
         } else {
-            work.await.map(Some)
+            let printer = tokio::spawn(async move {
+                while let Some(step) = told.recv().await {
+                    if let Progress::Wrote(entry) = step {
+                        println!("{}", written(&entry));
+                    }
+                }
+            });
+            let saved = work.await;
+            let _ = printer.await;
+            saved.map(Some)
         };
         // Also after a stop or a failure: some notes may have been written.
         self.load_notes().await?;
@@ -246,20 +283,12 @@ impl Session {
         }
     }
 
+    /// The notes were listed as they were written; this says where they are.
     fn show_saved(&self, saved: &[Documented]) {
-        for entry in saved {
-            let n = &entry.note;
-            let state = match (entry.repeated, n.occurrences) {
-                (false, _) => "new".into(),
-                (true, 1) => "known already".to_string(),
-                (true, times) => format!("seen {times} times"),
-            };
-            println!("  {} {}  {}", kind(n.kind, &format!("{:<8}", kind_name(n.kind))), n.title, dim(&state));
-        }
         // The session's folder: the summary's, above its category folder.
         let summary = saved.iter().find(|d| d.note.kind == NoteKind::Summary && !d.repeated);
         if let (Some(summary), Some(vault)) = (summary, &self.settings.vault_path) {
-            let file = vault.join(obsidian_store::layout::file(&summary.note));
+            let file = vault.join(&summary.file);
             if let Some(folder) = file.parent().and_then(Path::parent) {
                 println!("  {}", dim(&format!("Saved in {}", folder.display())));
             }
@@ -513,5 +542,21 @@ impl Session {
             io::stdout().flush()?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_written_note_shows_its_title_state_and_file() {
+        let mut note = Note::new(NoteKind::Error, "Off by one", "x");
+        note.occurrences = 3;
+        let file = "Projects/demo/2026-12/2026-12-24 Fixed it/Coding Errors/Off by one.md";
+        let line = written(&Documented { note, repeated: true, file: file.into() });
+        let (top, below) = line.split_once('\n').unwrap();
+        assert!(top.contains("Off by one") && top.contains("seen 3 times"), "{top}");
+        assert!(below.contains(file), "{below}");
     }
 }

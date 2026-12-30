@@ -19,6 +19,8 @@ terminal. `setup`: lists and fields.
 ## State
 - A conversation opens with large ODoc lettering in cyan, or the name in one line
   when the terminal is narrower than 36 columns.
+- Documenting lists each note as it is written, with its file below it, above the
+  busy line (`answer::steps`); in a pipe the same lines, without colours.
 - `start` and `stop`, as commands and slash commands, document a coding session.
   `stop` closes it only once notes are written.
 - Driven in a pseudo-terminal against a stand-in service: first start, questions with

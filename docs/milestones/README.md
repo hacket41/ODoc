@@ -5,6 +5,7 @@ left.
 
 | | Date | Milestone |
 | --- | --- | --- |
+| [09](09-notes-as-written.md) | 2026-12-30 | Notes shown as they are written, under `Projects` |
 | [08](08-vault-layout.md) | 2026-12-24 | Notes by project and session |
 | [07](07-coding-sessions.md) | 2026-12-24 | Coding sessions: start, code, stop |
 | [06](06-command-line.md) | 2026-12-21 | The `odoc` command line |

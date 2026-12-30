@@ -20,6 +20,8 @@ one file per page, `ui/mindmap/` with `layout` (motion) and `canvas` (drawing).
 - Text buttons, no icons: icon themes swap the pictures.
 
 ## State
+- Document lists each note as it is written, with its file, and then the session
+  folder. Built, not tried on a display.
 - Document has "Start session" and "Stop session", on the project from Settings. Stop
   fills the field; the session closes when that is documented. Built, not tried on a
   display.

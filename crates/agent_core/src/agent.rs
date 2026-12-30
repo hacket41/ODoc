@@ -25,6 +25,21 @@ pub struct Documented {
     pub note: Note,
     /// The vault already had this note; it was extended, not created.
     pub repeated: bool,
+    /// Where the store wrote it, relative to the store. Empty until written.
+    pub file: String,
+}
+
+/// What [`Agent::document`] is doing, for showing it as it happens.
+#[derive(Debug, Clone)]
+pub enum Progress {
+    /// The model is reading the material.
+    Reading,
+    /// The model replied; this many notes are about to be written.
+    Writing(usize),
+    /// One note was written.
+    Wrote(Box<Documented>),
+    /// The indexes and the mind map are being rebuilt.
+    Indexing,
 }
 
 #[derive(Debug, Deserialize)]
@@ -117,8 +132,12 @@ impl Agent {
     }
 
     /// Splits a session into patterns, errors, lessons and a summary, links
-    /// them to each other and to the vault, and writes them.
-    pub async fn document(&self, source: &str) -> anyhow::Result<Vec<Documented>> {
+    /// them to each other and to the vault, and writes them. Tells `progress`
+    /// what it is doing; nobody has to listen.
+    pub async fn document(&self, source: &str, progress: UnboundedSender<Progress>) -> anyhow::Result<Vec<Documented>> {
+        let tell = |step| {
+            let _ = progress.send(step);
+        };
         anyhow::ensure!(!source.trim().is_empty(), "there is nothing to document");
         let vault = self.store.load_notes().await?;
         let project = project_named(source);
@@ -131,6 +150,7 @@ impl Agent {
             "# Existing notes\n{titles}\n\n# Past mistakes\n{mistakes}\n\n# Session material\n<material>\n{source}\n</material>"
         );
 
+        tell(Progress::Reading);
         let reply = self
             .llm
             .complete(CompletionRequest {
@@ -143,9 +163,12 @@ impl Agent {
 
         let mut documented = assemble(parse_draft(&reply)?, &vault);
         place(&mut documented, project.as_deref());
-        for entry in &documented {
-            self.store.write_note(&entry.note).await?;
+        tell(Progress::Writing(documented.len()));
+        for entry in &mut documented {
+            entry.file = self.store.write_note(&entry.note).await?;
+            tell(Progress::Wrote(Box::new(entry.clone())));
         }
+        tell(Progress::Indexing);
         self.store.refresh_index().await?;
         Ok(documented)
     }
@@ -286,9 +309,9 @@ fn assemble(draft: SessionDraft, vault: &[Note]) -> Vec<Documented> {
                     merged.occurrences += 1;
                     merged.content = format!("{}\n\n{heading}\n{}", old.content, note.content.replace("## ", "### "));
                 }
-                Documented { note: merged, repeated: true }
+                Documented { note: merged, repeated: true, file: String::new() }
             }
-            None => Documented { note: note.clone(), repeated: false },
+            None => Documented { note: note.clone(), repeated: false, file: String::new() },
         });
     }
 
@@ -377,6 +400,56 @@ mod tests {
     const REPLY: &str = r#"<think>{hm}</think>{"patterns":[{"title":"Guard scoping","body":"Use a block.","tags":["rust"],"related":["Invented note"]}],
       "errors":[{"title":"mutex held across await","what_went_wrong":"Deadlock","cause":"c","fix":"f","prevention":"p","tags":["rust"],"related":["Guard scoping"]}],
       "lessons":[],"summary":{"title":"Fixed deadlock","body":"Done.","tags":[],"related":[]}}"#;
+
+    struct Fake(std::sync::Mutex<Vec<String>>);
+
+    #[async_trait::async_trait]
+    impl LlmClient for Fake {
+        async fn complete(&self, _: CompletionRequest) -> anyhow::Result<String> {
+            Ok(REPLY.into())
+        }
+        async fn stream(&self, _: CompletionRequest, _: UnboundedSender<String>) -> anyhow::Result<String> {
+            Ok(REPLY.into())
+        }
+        async fn list_models(&self) -> anyhow::Result<Vec<String>> {
+            Ok(vec![])
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl NoteStore for Fake {
+        async fn load_notes(&self) -> anyhow::Result<Vec<Note>> {
+            Ok(vec![])
+        }
+        async fn write_note(&self, note: &Note) -> anyhow::Result<String> {
+            self.0.lock().unwrap().push(note.title.clone());
+            Ok(format!("at/{}.md", note.title))
+        }
+        async fn refresh_index(&self) -> anyhow::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn each_note_is_reported_as_it_is_written() {
+        let fake = Arc::new(Fake(Default::default()));
+        let agent = Agent::new(fake.clone(), fake.clone(), "m");
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let saved = agent.document("# Project demo\nwork", tx).await.unwrap();
+        let mut steps = vec![];
+        while let Ok(step) = rx.try_recv() {
+            steps.push(match step {
+                Progress::Reading => "reading".to_string(),
+                Progress::Writing(n) => format!("writing {n}"),
+                Progress::Wrote(d) => d.file,
+                Progress::Indexing => "indexing".into(),
+            });
+        }
+        let files: Vec<String> = saved.iter().map(|d| d.file.clone()).collect();
+        assert_eq!(files.len(), 3);
+        assert_eq!(files, fake.0.lock().unwrap().iter().map(|t| format!("at/{t}.md")).collect::<Vec<_>>());
+        assert_eq!(steps, [vec!["reading".into(), "writing 3".into()], files, vec!["indexing".into()]].concat());
+    }
 
     #[test]
     fn summaries_are_dated_once() {

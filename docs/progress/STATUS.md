@@ -1,12 +1,13 @@
 # Status
 
-Updated 2026-12-27, branch `dev/documenting-agent` (merged into `main` as PR #1).
+Updated 2026-12-30, branch `dev/documenting-agent`.
 
 ## Works
 Documenting, recall, vault and canvas, git capture, coding sessions (`odoc start`
 and `stop`, and on the Document page), the desktop app, the `odoc` command line (opens with ODoc lettering),
 local and hosted models, dataset export. New vaults go in `~/ODocVault` by default, with notes in
-`<project>/<date and session>/<category>/`. History is in
+`Projects/<project>/<month>/<date and session>/<category>/`. The command line and the
+Document page list each note as it is written, with its file. History is in
 [`docs/milestones`](../milestones/README.md).
 
 ## Continue here
@@ -19,3 +20,4 @@ local and hosted models, dataset export. New vaults go in `~/ODocVault` by defau
 - Hosted providers other than Gemini with a real key.
 - The folder picker through a desktop portal.
 - Opening notes and the canvas in Obsidian.
+- The Document page listing notes as they are written, on a real display.

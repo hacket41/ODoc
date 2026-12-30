@@ -145,3 +145,60 @@ pub async fn wait<T: Send + 'static>(
         Outcome::Stopped(_) => None,
     })
 }
+
+/// Like [`wait`], and prints each line from `lines` as it comes, above the
+/// busy line. A `Step::Doing` changes what the busy line says.
+pub async fn steps<T: Send + 'static>(
+    mut doing: String,
+    mut lines: UnboundedReceiver<Step>,
+    work: impl Future<Output = anyhow::Result<T>> + Send + 'static,
+) -> anyhow::Result<Option<T>> {
+    let raw = Raw::start()?;
+    let keys = Keys::listen();
+    let mut tick = tokio::time::interval(Duration::from_millis(250));
+    let mut work = tokio::spawn(work);
+    let width = terminal::size().map_or(80, |(w, _)| usize::from(w)).saturating_sub(1);
+    let started = Instant::now();
+    let status = |doing: &str| -> io::Result<()> {
+        let line: String = format!("  {doing} {}s, Esc to stop", started.elapsed().as_secs()).chars().take(width).collect();
+        print!("\r\x1b[K{}", dim(&line));
+        io::stdout().flush()
+    };
+    let result = loop {
+        tokio::select! {
+            Some(step) = lines.recv() => match step {
+                Step::Doing(now) => {
+                    doing = now;
+                    status(&doing)?;
+                }
+                // Raw mode: a new line needs its carriage return.
+                Step::Line(line) => {
+                    print!("\r\x1b[K{}\r\n", line.replace('\n', "\r\n"));
+                    status(&doing)?;
+                }
+            },
+            done = &mut work => break Some(done?),
+            () = keys.stop.notified() => {
+                work.abort();
+                break None;
+            }
+            _ = tick.tick() => status(&doing)?,
+        }
+    };
+    // Lines sent just before the work ended.
+    while let Ok(step) = lines.try_recv() {
+        if let Step::Line(line) = step {
+            print!("\r\x1b[K{}\r\n", line.replace('\n', "\r\n"));
+        }
+    }
+    drop(keys);
+    drop(raw);
+    result.transpose()
+}
+
+pub enum Step {
+    /// What the busy line says from now on.
+    Doing(String),
+    /// A line to keep on screen.
+    Line(String),
+}

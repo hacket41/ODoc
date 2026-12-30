@@ -114,7 +114,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             let chat = chat.clone();
             later(async move {
                 let transcript = chat.memory.borrow().as_transcript();
-                match chat.app.document(transcript).await {
+                match chat.app.document(transcript, |_| {}).await {
                     Ok(saved) => chat.app.toast(&format!("{} notes saved to your vault", saved.len())),
                     Err(e) => chat.app.toast(&format!("{e:#}")),
                 }

@@ -51,7 +51,9 @@ pub trait LlmClient: Send + Sync {
 #[async_trait]
 pub trait NoteStore: Send + Sync {
     async fn load_notes(&self) -> anyhow::Result<Vec<Note>>;
-    async fn write_note(&self, note: &Note) -> anyhow::Result<()>;
+    /// Writes the note and returns where it went, relative to the store, with
+    /// `/` between folders.
+    async fn write_note(&self, note: &Note) -> anyhow::Result<String>;
     /// Rebuilds whatever the store derives from its notes (indexes, mind map).
     async fn refresh_index(&self) -> anyhow::Result<()>;
 }

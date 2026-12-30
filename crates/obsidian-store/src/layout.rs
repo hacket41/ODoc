@@ -1,35 +1,72 @@
 //! Where notes live in the vault:
-//! `<project>/<session>/<category>/<title>.md`, where the session folder is
-//! named after its summary, which starts with the date, as in
-//! `todo-demo/2026-12-24 Fix todo load/Coding Errors/Off-by-one in done.md`.
+//! `Projects/<project>/<month>/<session>/<category>/<title>.md`. The session
+//! folder is named after its summary, which starts with the date, and the
+//! month folder after that date, as in
+//! `Projects/todo-demo/2026-12/2026-12-24 Fix todo load/Coding Errors/Off-by-one in done.md`.
 //! Work from no project, such as pasted text or a chat, goes under `General`.
+//! The vault's top level holds only `Projects`, ODoc's index pages and the mind map.
 
 use agent_core::note::{clean_title, Note, NoteKind};
 use std::path::{Path, PathBuf};
 
+pub const PROJECTS: &str = "Projects";
 pub const NO_PROJECT: &str = "General";
+const UNDATED: &str = "Undated";
 
 /// Folders that hold no notes.
 const SKIP: &[&str] = &["Training"];
 
+fn project(note: &Note) -> String {
+    note.project.as_deref().map(clean_title).unwrap_or_else(|| NO_PROJECT.into())
+}
+
+fn session(note: &Note) -> String {
+    match (&note.session, note.created.trim()) {
+        (Some(session), _) => clean_title(session),
+        (None, "") => UNDATED.into(),
+        (None, created) => clean_title(created),
+    }
+}
+
+/// `2026-12` for a session folder that starts with `2026-12-24`.
+fn month(session: &str) -> String {
+    let dated = session.get(..10).is_some_and(|d| {
+        d.char_indices().all(|(i, c)| if matches!(i, 4 | 7) { c == '-' } else { c.is_ascii_digit() })
+    });
+    if dated { session[..7].to_string() } else { UNDATED.into() }
+}
+
 /// The folder a new note goes in, relative to the vault.
 pub fn folder(note: &Note) -> PathBuf {
-    let project = note.project.as_deref().map(clean_title).unwrap_or_else(|| NO_PROJECT.into());
-    let session = match (&note.session, note.created.trim()) {
-        (Some(session), _) => clean_title(session),
-        (None, "") => "Undated".into(),
-        (None, created) => clean_title(created),
-    };
-    PathBuf::from(project).join(session).join(note.kind.folder())
+    let session = session(note);
+    let month = month(&session);
+    let path = PathBuf::from(PROJECTS).join(project(note)).join(month);
+    if session == UNDATED { path } else { path.join(session) }.join(note.kind.folder())
+}
+
+/// The project and session of a note where versions before the `Projects`
+/// folder put it: `<project>/<session>/<category>/<title>.md`, with the
+/// session dated and the project the note's own. None for any other place.
+pub fn earlier_place(note: &Note) -> Option<(Option<String>, String)> {
+    let file = note.file.as_deref()?;
+    let parts: Vec<&str> = file.split('/').collect();
+    let [project_dir, session_dir, category, name] = parts[..] else { return None };
+    let fits = category == note.kind.folder()
+        && name.strip_suffix(".md") == Some(note.title.as_str())
+        && project_dir == project(note)
+        && project_dir != PROJECTS
+        && (month(session_dir) != UNDATED || session_dir == UNDATED);
+    fits.then(|| (note.project.clone(), session_dir.to_string()))
+}
+
+fn joined(path: &Path) -> String {
+    path.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 /// The note's file relative to the vault, with `/` between folders: where it
 /// already is, or else where a new note goes.
 pub fn file(note: &Note) -> String {
-    note.file.clone().unwrap_or_else(|| {
-        let path = folder(note).join(format!("{}.md", note.title));
-        path.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("/")
-    })
+    note.file.clone().unwrap_or_else(|| joined(&folder(note).join(format!("{}.md", note.title))))
 }
 
 /// Every note file in the vault, at any depth: a `.md` file whose folder is
@@ -65,14 +102,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_earlier_layout_is_known_by_its_shape() {
+        let mut note = Note::new(NoteKind::Error, "Off by one", "x");
+        note.project = Some("todo-demo".into());
+        let at = |note: &mut Note, file: &str| {
+            note.file = Some(file.into());
+            earlier_place(note)
+        };
+        let session = "2026-12-24 Fix todo".to_string();
+        assert_eq!(at(&mut note, "todo-demo/2026-12-24 Fix todo/Coding Errors/Off by one.md"), Some((note.project.clone(), session)));
+        assert_eq!(at(&mut note, "todo-demo/Mine/Coding Errors/Off by one.md"), None, "not dated");
+        assert_eq!(at(&mut note, "other/2026-12-24/Coding Errors/Off by one.md"), None, "another project");
+        assert_eq!(at(&mut note, "Projects/todo-demo/2026-12/Coding Errors/Off by one.md"), None);
+        note.project = None;
+        assert!(at(&mut note, "General/2026-12-24/Coding Errors/Off by one.md").is_some());
+    }
+
+    #[test]
     fn notes_go_under_project_session_and_category() {
         let mut note = Note::new(NoteKind::Error, "Off by one", "x");
         note.created = "2026-12-24".into();
-        assert_eq!(file(&note), "General/2026-12-24/Coding Errors/Off by one.md");
+        assert_eq!(file(&note), "Projects/General/2026-12/2026-12-24/Coding Errors/Off by one.md");
 
         note.project = Some("todo-demo".into());
         note.session = Some("2026-12-24 Fix todo: load/save".into());
-        assert_eq!(file(&note), "todo-demo/2026-12-24 Fix todo load save/Coding Errors/Off by one.md");
+        assert_eq!(file(&note), "Projects/todo-demo/2026-12/2026-12-24 Fix todo load save/Coding Errors/Off by one.md");
+
+        note.session = Some("Work with no date".into());
+        assert_eq!(file(&note), "Projects/todo-demo/Undated/Work with no date/Coding Errors/Off by one.md");
+        note.session = None;
+        note.created = String::new();
+        assert_eq!(file(&note), "Projects/todo-demo/Undated/Coding Errors/Off by one.md");
 
         note.file = Some("Mine/Coding Errors/Off by one.md".into());
         assert_eq!(file(&note), "Mine/Coding Errors/Off by one.md", "a note stays where it is");

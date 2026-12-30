@@ -5,16 +5,19 @@ ODoc documents your coding sessions as linked notes in an
 you repeat them. Use it as a desktop app, in the terminal, or both: they share the
 same settings and notes.
 
-Each session gets a folder under its project, named with the date and what the
-session did, and its notes go in four folders inside it:
+Each session gets a folder under its project and month, named with the date and
+what the session did, and its notes go in four folders inside it. While notes are
+written, ODoc lists each one with its file.
 
 ```
 ODocVault/
-  todo-demo/
-    2026-12-24 Fix todo load and 1-based done/
-      Coding Errors/Off-by-one indexing in done.md
-      Coding Patterns/  Things Learned/  Final Summaries/
-  General/        work from no project: pasted text, chats
+  Projects/
+    todo-demo/
+      2026-12/
+        2026-12-24 Fix todo load and 1-based done/
+          Coding Errors/Off-by-one indexing in done.md
+          Coding Patterns/  Things Learned/  Final Summaries/
+    General/      work from no project: pasted text, chats
   ODoc Home.md    with a page for each category, and the mind map canvas
 ```
 

@@ -1,6 +1,6 @@
 //! State shared by all pages, and the bridge to the async engine.
 
-use agent_core::agent::{Agent, Documented};
+use agent_core::agent::{Agent, Documented, Progress};
 use agent_core::note::Note;
 use agent_core::ports::NoteStore;
 use engine::Settings;
@@ -236,9 +236,20 @@ impl App {
         result
     }
 
-    pub async fn document(self: &Rc<Self>, source: String) -> anyhow::Result<Vec<Documented>> {
+    /// Documents `source`, and hands each step to `on_step` as it happens.
+    pub async fn document(
+        self: &Rc<Self>,
+        source: String,
+        mut on_step: impl FnMut(Progress) + 'static,
+    ) -> anyhow::Result<Vec<Documented>> {
         let agent = self.agent()?;
-        let result = self.run_job(async move { agent.document(&source).await }).await;
+        let (progress, mut told) = tokio::sync::mpsc::unbounded_channel();
+        later(async move {
+            while let Some(step) = told.recv().await {
+                on_step(step);
+            }
+        });
+        let result = self.run_job(async move { agent.document(&source, progress).await }).await;
         // Also after a failure: some notes may have been written.
         self.reload().await;
         result
