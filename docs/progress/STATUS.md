@@ -1,9 +1,9 @@
 # Status
 
-Updated 2026-12-30, branch `dev/documenting-agent`.
+Updated 2026-12-31, branch `dev/documenting-agent`.
 
 ## Works
-Documenting, recall, vault and canvas, git capture, coding sessions (`odoc start`
+Documenting, recall, vault and canvas, git capture with commit authors, coding sessions (`odoc start`
 and `stop`, and on the Document page), the desktop app, the `odoc` command line (opens with ODoc lettering),
 local and hosted models, dataset export. New vaults go in `~/ODocVault` by default, with notes in
 `Projects/<project>/<month>/<date and session>/<category>/`. The command line and the

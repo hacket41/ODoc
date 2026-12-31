@@ -68,12 +68,12 @@ async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) ->
         (_, false) => {}
         (Range::Since(time), true) => {
             let since = format!("--since={time}");
-            let log = vec!["log".into(), since.clone(), "--format=%h %s%n%b".into(), "-n".into(), "30".into()];
+            let log = vec!["log".into(), since.clone(), "--format=%h %an: %s%n%b".into(), "-n".into(), "30".into()];
             parts.push((format!("Commits {when}"), run(log).await?));
             parts.push(("Uncommitted changes".into(), run(paths(&["diff", "--no-ext-diff", "--no-color", "HEAD"])).await?));
         }
         (Range::From(commit), true) => {
-            let log = vec!["log".into(), format!("{commit}..HEAD"), "--format=%h %s%n%b".into(), "-n".into(), "30".into()];
+            let log = vec!["log".into(), format!("{commit}..HEAD"), "--format=%h %an: %s%n%b".into(), "-n".into(), "30".into()];
             parts.push((format!("Commits {when}"), run(log).await?));
             parts.push((format!("Changes {when}"), run(paths(&["diff", "--no-ext-diff", "--no-color", commit])).await?));
         }
@@ -81,7 +81,7 @@ async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) ->
     parts.push(("New files".into(), run(paths(&["ls-files", "--others", "--exclude-standard"])).await?));
     if let (Range::Since(time), true) = (&range, has_commits) {
         let since = format!("--since={time}");
-        let log = paths(&["log", &since, "-n", "30", "-p", "--no-ext-diff", "--no-color", "--format=commit %h %s"]);
+        let log = paths(&["log", &since, "-n", "30", "-p", "--no-ext-diff", "--no-color", "--format=commit %h %an: %s"]);
         parts.push(("Changes in those commits".into(), run(log).await?));
     }
 
@@ -196,7 +196,7 @@ mod tests {
     use super::*;
 
     async fn run(dir: &Path, args: &[&str]) {
-        let id = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        let id = ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false"];
         git(dir, &[&id, args].concat()).await.unwrap();
     }
 
@@ -226,12 +226,14 @@ mod tests {
         std::fs::write(dir.join("a.rs"), "fn old() {}\n").unwrap();
         std::fs::write(dir.join(".env"), "TOKEN=old\n").unwrap();
         run(dir, &["add", "."]).await;
-        run(dir, &["commit", "-qm", "first step"]).await;
+        run(dir, &["commit", "-qm", "first step\n\nCo-Authored-By: Some Agent <agent@example.com>"]).await;
         std::fs::write(dir.join("a.rs"), "fn new() {}\n").unwrap();
         std::fs::write(dir.join(".env"), "TOKEN=hunter2\n").unwrap();
 
         let text = capture(dir).await.unwrap();
-        assert!(text.contains("first step") && text.contains("+fn new() {}"));
+        assert!(text.contains("+fn new() {}"));
+        assert!(text.contains("Ada: first step"), "commits name their author: {text}");
+        assert!(text.contains("Co-Authored-By: Some Agent"), "and keep their trailers: {text}");
         assert!(!text.contains("TOKEN"));
     }
 
@@ -261,7 +263,7 @@ mod tests {
 
         let text = capture_session(dir, &session).await.unwrap();
         assert!(text.contains("A coding session of less than a minute."));
-        assert!(text.contains("in the session") && !text.contains("before the session"));
+        assert!(text.contains("Ada: in the session") && !text.contains("before the session"));
         assert!(text.contains("-fn before() {}") && text.contains("+fn after() {}"));
         assert!(!text.contains("TOKEN"));
 
