@@ -159,9 +159,10 @@ A key can also come from the environment, such as `GEMINI_API_KEY`.
 
 ## Before you send something
 
-Git work leaves out `.env*`, `*.pem` and `*.key` files, and `@` refuses them. Secrets
-in other places are not detected, so read a diff over before you send it to a hosted
-service.
+Git work leaves out `.env*`, `*.pem` and `*.key` files, and `@` refuses them. Claude Code
+conversations in the project are read from `~/.claude/projects`, with words that look like
+keys or tokens taken out. Other secrets are not detected, so read the material over
+(`odoc stop --show`) before you send it to a hosted service.
 
 ## How it learns
 

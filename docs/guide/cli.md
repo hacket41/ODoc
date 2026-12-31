@@ -57,6 +57,13 @@ until it is stopped, across restarts. The desktop app shows and stops the same
 session. If you say no when asked, or stop the answer, the session keeps running.
 Changes that were already uncommitted at the start are counted as part of it.
 
+What is sent: the commits, each with its author, the changes and the new files, and,
+when you code with Claude Code, its conversations in the project during the session.
+From those it keeps what you asked, what the agent said, the tools it ran and the ones
+that failed, each cut short. Its reasoning and the output of tools that worked are left
+out, and so is anything that looks like a key or token. `odoc project` does the same
+for the last day.
+
 ## One-off use
 
 ```sh

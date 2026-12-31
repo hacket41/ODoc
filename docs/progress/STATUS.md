@@ -3,7 +3,7 @@
 Updated 2026-12-31, branch `dev/documenting-agent`.
 
 ## Works
-Documenting, recall, vault and canvas, git capture with commit authors, coding sessions (`odoc start`
+Documenting, recall, vault and canvas, git capture with commit authors, Claude Code conversations in a session, coding sessions (`odoc start`
 and `stop`, and on the Document page), the desktop app, the `odoc` command line (opens with ODoc lettering),
 local and hosted models, dataset export. New vaults go in `~/ODocVault` by default, with notes in
 `Projects/<project>/<month>/<date and session>/<category>/`. The command line and the
@@ -17,6 +17,7 @@ Document page list each note as it is written, with its file. History is in
 4. Tool calls in chat: search the vault, read files.
 
 ## Not tested yet
+- Documenting a session that has Claude Code conversations, with a real model.
 - Hosted providers other than Gemini with a real key.
 - The folder picker through a desktop portal.
 - Opening notes and the canvas in Obsidian.

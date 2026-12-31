@@ -28,13 +28,15 @@ enum Range {
     From(String),
 }
 
-/// Uncommitted changes plus the commits of the last day. Empty when there is
-/// nothing new.
+/// Uncommitted changes plus the commits of the last day, and what coding agents
+/// were asked and did in that time. Empty when there is nothing new.
 pub async fn capture(dir: &Path) -> anyhow::Result<String> {
-    collect(dir, Range::Since("24 hours ago".into()), "of the last day", None).await
+    let since = SystemTime::now() - Duration::from_secs(24 * 3600);
+    collect(dir, Range::Since("24 hours ago".into()), since, "of the last day", None).await
 }
 
-/// The work since `session` began. Empty when there is nothing new.
+/// The work since `session` began, and what coding agents were asked and did
+/// in it. Empty when there is nothing new.
 pub async fn capture_session(dir: &Path, session: &Session) -> anyhow::Result<String> {
     let base = match &session.commit {
         Some(commit) if git(dir, &["cat-file", "-e", &format!("{commit}^{{commit}}")]).await.is_ok() => Some(commit),
@@ -46,10 +48,10 @@ pub async fn capture_session(dir: &Path, session: &Session) -> anyhow::Result<St
         None => Range::Since(format!("@{}", seconds(session.started))),
     };
     let length = format!("A coding session of {}.", duration(session.age()));
-    collect(dir, range, "in this session", Some(length)).await
+    collect(dir, range, session.started, "in this session", Some(length)).await
 }
 
-async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) -> anyhow::Result<String> {
+async fn collect(dir: &Path, range: Range, since: SystemTime, when: &str, intro: Option<String>) -> anyhow::Result<String> {
     git(dir, &["rev-parse", "--git-dir"])
         .await
         .with_context(|| format!("{} is not a git project", dir.display()))?;
@@ -78,6 +80,10 @@ async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) ->
             parts.push((format!("Changes {when}"), run(paths(&["diff", "--no-ext-diff", "--no-color", commit])).await?));
         }
     }
+    // What a coding agent was asked and did, before the long diffs.
+    let talk = crate::agents::capture(dir, since).await;
+    let at = parts.len().min(1);
+    parts.insert(at, (String::new(), talk));
     parts.push(("New files".into(), run(paths(&["ls-files", "--others", "--exclude-standard"])).await?));
     if let (Range::Since(time), true) = (&range, has_commits) {
         let since = format!("--since={time}");
@@ -88,7 +94,10 @@ async fn collect(dir: &Path, range: Range, when: &str, intro: Option<String>) ->
     let text: String = parts
         .iter()
         .filter(|(_, body)| !body.trim().is_empty())
-        .map(|(title, body)| format!("## {title}\n{}\n\n", body.trim()))
+        .map(|(title, body)| match title.is_empty() {
+            true => format!("{}\n\n", body.trim()),
+            false => format!("## {title}\n{}\n\n", body.trim()),
+        })
         .collect();
     if text.is_empty() {
         return Ok(text);

@@ -114,6 +114,9 @@ Read the session material and reply with JSON only, with these fields:
 - errors: every mistake and bug that came up, including ones already listed under past mistakes. One session often has several: each hang, crash, failed command, failed test or failed build is an entry of its own. Fill in what_went_wrong, cause, fix and prevention.
 - lessons: things learned that are worth remembering next time.
 - summary: what the session was about, how it ended, and anything left unfinished. The title names the work, not \"Session summary\".
+The material can hold the conversation with a coding agent: what the developer asked, what the agent did, and the tools that failed. \
+Commits name their author. When both the developer and an agent worked, say who did what. \
+A failed tool, a correction from the developer and an approach that was dropped are mistakes too. \
 Rules: use only what the material shows, and leave a list empty rather than invent something. \
 Titles are short and specific, under 60 characters. Bodies are Markdown without a top-level heading. Do not use emojis. \
 tags are lowercase topics such as rust or async. related holds titles from the existing notes, or from this reply. \

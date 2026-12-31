@@ -10,6 +10,8 @@
 - In `memory_block` the heading is the title alone: models copy the whole line.
 - `document` takes the project from the `# Project <name>` heading of captured work;
   `place` gives a session's new notes that project and the summary's title.
+- `DOCUMENT_PROMPT` says the material can hold a coding agent's conversation and
+  commit authors: notes say who did what, and failed tools and corrections are mistakes.
 - `document` sends `Progress` (reading, writing, each note written, indexing) on a
   channel. Sending never fails the work: nobody has to listen.
 
