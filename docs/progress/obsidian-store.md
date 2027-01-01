@@ -2,8 +2,8 @@
 
 `vault`: `NoteStore` on disk. `index`: index pages. `canvas`: mind map canvas.
 `writer`: file writing. `layout`: where a note goes,
-`Projects/<project>/<month>/<session>/<category>/<title>.md`, and finding notes at
-any depth. `write_note` returns the file it wrote.
+`Projects/<project>/<month>/<session>/<category>/<title>.md` (`month_folder` gives a
+project's folder for a date), and finding notes at any depth. `write_note` returns the file it wrote.
 
 ## Rules
 - Generated pages carry `odoc: index`, canvas items have `odoc:` ids, unknown

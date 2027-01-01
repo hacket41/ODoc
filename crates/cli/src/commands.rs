@@ -30,6 +30,7 @@ pub const COMMANDS: &[Command] = &[
     command("model", "[name]", "Choose a model"),
     command("login", "[provider]", "Choose a provider and set its key"),
     command("vault", "[folder]", "Use another vault"),
+    command("where", "[folder]", "Show where notes of this project are written"),
     command("export", "", "Save the notes as a dataset for fine-tuning"),
     command("status", "", "Show the settings in use"),
     command("new", "", "Start a new conversation"),
@@ -87,6 +88,7 @@ pub async fn run(session: &mut Session, line: &str) -> anyhow::Result<bool> {
             let path = if rest.is_empty() { setup::ask_vault()? } else { folder(rest)? };
             session.use_vault(path).await?;
         }
+        "where" => session.show_folders(&project(rest)?),
         "export" => session.export().await?,
         "status" => session.show_status(),
         "new" => session.start_again(),
@@ -153,7 +155,7 @@ mod tests {
         // A name that is listed but not handled would panic here. The ones that
         // change something or ask a question are left out.
         let mut session = Session::new(crate::Overrides::default()).unwrap();
-        for name in ["help", "status", "mistakes", "document", "open", "save", "stop /nowhere"] {
+        for name in ["help", "status", "where", "mistakes", "document", "open", "save", "stop /nowhere"] {
             let _ = run(&mut session, name).await;
         }
         assert!(!run(&mut session, "exit").await.unwrap());

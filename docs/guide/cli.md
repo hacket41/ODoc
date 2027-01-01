@@ -36,6 +36,7 @@ odoc
 | `/model [name]` | Chooses a model |
 | `/login [provider]` | Chooses a provider and sets its key |
 | `/vault [folder]` | Uses another vault |
+| `/where [folder]` | Shows the vault and the folder where notes of the project go |
 | `/export` | Saves the notes as a dataset for fine-tuning |
 | `/status` | Shows the settings in use |
 | `/new` | Starts a new conversation |
@@ -76,6 +77,8 @@ odoc open "Mutex held across await"
 odoc mistakes
 odoc models
 odoc status
+odoc vault                       # the vault and where this project's notes go
+odoc vault ~/OtherVault          # use another vault from now on
 ```
 
 In a pipe there are no colours and no questions, and errors go to standard error with

@@ -70,6 +70,14 @@ enum Command {
     Login { provider: Option<String> },
     /// List the models of the provider
     Models,
+    /// Show where notes go, or save another vault folder
+    Vault {
+        /// The vault to use from now on; leave it out to see the one in use
+        folder: Option<PathBuf>,
+        /// The project whose notes folder to show; the current folder if left out
+        #[arg(long, value_name = "FOLDER", conflicts_with = "folder")]
+        project: Option<PathBuf>,
+    },
     /// Save the notes as a dataset for fine-tuning
     Export,
     /// Show the settings in use
@@ -178,6 +186,14 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Some(Command::Vault { folder: Some(folder), .. }) => session.use_vault(std::path::absolute(folder)?).await,
+        Some(Command::Vault { folder: None, project }) => {
+            if session.settings.vault_path.is_some() {
+                session.load_notes().await?;
+            }
+            session.show_folders(&project.unwrap_or(std::env::current_dir()?));
+            Ok(())
+        }
         Some(Command::Export) => session.export().await,
         Some(Command::Status) => {
             session.load_notes().await?;
@@ -226,6 +242,9 @@ mod tests {
         assert_eq!(cli.overrides.model.as_deref(), Some("m"));
         let cli = Cli::try_parse_from(["odoc", "stop", "--show"]).unwrap();
         assert!(matches!(cli.command, Some(Command::Stop { folder: None, show: true })));
+        let cli = Cli::try_parse_from(["odoc", "vault", "--project", "."]).unwrap();
+        assert!(matches!(cli.command, Some(Command::Vault { folder: None, project: Some(_) })));
+        assert!(Cli::try_parse_from(["odoc", "vault", "~/V", "--project", "."]).is_err());
     }
 
     #[test]

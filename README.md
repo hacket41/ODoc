@@ -142,6 +142,8 @@ cargo test 2>&1 | odoc -p "what went wrong?"
 odoc document session.txt      # turn a file into notes
 odoc project                   # turn today's git work into notes
 odoc notes tokio               # search
+odoc vault                     # where this project's notes are written
+odoc vault ~/OtherVault        # write notes to another vault from now on
 odoc --help
 ```
 

@@ -77,6 +77,28 @@ impl Session {
         Ok(())
     }
 
+    /// Where notes go: the vault, and the folder that a session in `project`
+    /// begun today is filed under, with how many notes that project has.
+    pub fn show_folders(&self, project: &Path) {
+        let Some(vault) = &self.settings.vault_path else {
+            println!("  {}", dim("No vault is chosen yet. /vault or odoc vault <folder> chooses one."));
+            return;
+        };
+        let name = tools::project::name(project);
+        let month = vault.join(obsidian_store::layout::month_folder(Some(&name), &agent_core::note::today()));
+        let mine = obsidian_store::layout::project_folder(Some(&name));
+        let prefix = format!("{}/", mine.to_string_lossy());
+        let notes = self.notes.iter().filter(|n| n.file.as_deref().is_some_and(|f| f.starts_with(&prefix))).count();
+        for (label, value) in [
+            ("Vault", vault.display().to_string()),
+            ("Project", name),
+            ("Notes go", month.display().to_string()),
+            ("Already", count(notes, "note")),
+        ] {
+            println!("  {}{value}", dim(&format!("{label:<10}")));
+        }
+    }
+
     pub async fn login(&mut self, provider: Option<&str>) -> anyhow::Result<()> {
         anyhow::ensure!(interactive(), "this needs a terminal. In scripts, set the key in the environment instead");
         let provider = match provider {

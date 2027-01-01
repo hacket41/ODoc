@@ -36,11 +36,21 @@ fn month(session: &str) -> String {
     if dated { session[..7].to_string() } else { UNDATED.into() }
 }
 
+/// The folder of a project, or of work from none, relative to the vault.
+pub fn project_folder(project: Option<&str>) -> PathBuf {
+    PathBuf::from(PROJECTS).join(project.map(clean_title).unwrap_or_else(|| NO_PROJECT.into()))
+}
+
+/// The month folder that sessions of a project begun on `date`, such as
+/// `2026-12-24`, go in.
+pub fn month_folder(project: Option<&str>, date: &str) -> PathBuf {
+    project_folder(project).join(month(date))
+}
+
 /// The folder a new note goes in, relative to the vault.
 pub fn folder(note: &Note) -> PathBuf {
     let session = session(note);
-    let month = month(&session);
-    let path = PathBuf::from(PROJECTS).join(project(note)).join(month);
+    let path = month_folder(note.project.as_deref(), &session);
     if session == UNDATED { path } else { path.join(session) }.join(note.kind.folder())
 }
 
@@ -100,6 +110,16 @@ pub async fn note_files(vault: &Path) -> anyhow::Result<Vec<(PathBuf, NoteKind)>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_and_a_date_name_the_month_folder() {
+        assert_eq!(month_folder(Some("todo-demo"), "2026-12-24"), Path::new("Projects/todo-demo/2026-12"));
+        assert_eq!(month_folder(None, "2026-12-24"), Path::new("Projects/General/2026-12"));
+        assert_eq!(month_folder(Some("todo-demo"), ""), Path::new("Projects/todo-demo/Undated"));
+        let mut note = Note::new(NoteKind::Error, "Off by one", "x");
+        (note.project, note.session) = (Some("todo-demo".into()), Some("2026-12-24 Fix it".into()));
+        assert!(folder(&note).starts_with(month_folder(Some("todo-demo"), "2026-12-24")));
+    }
 
     #[test]
     fn the_earlier_layout_is_known_by_its_shape() {
