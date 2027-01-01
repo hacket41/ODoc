@@ -1,5 +1,3 @@
-//! Takes emojis out of what models write. Asking them not to is not enough.
-
 fn is_emoji(c: char) -> bool {
     matches!(u32::from(c), 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0x231A..=0x231B | 0x23E9..=0x23FA)
 }
